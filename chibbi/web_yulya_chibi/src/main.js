@@ -6,6 +6,14 @@ const bounceSlider = document.getElementById('bounce-slider');
 const bounceValEl = document.getElementById('bounce-val');
 const depthSlider = document.getElementById('depth-slider');
 const depthValEl = document.getElementById('depth-val');
+const turnSlider = document.getElementById('turn-slider');
+const turnValEl = document.getElementById('turn-val');
+const eyeOpenSlider = document.getElementById('eyeopen-slider');
+const eyeOpenValEl = document.getElementById('eyeopen-val');
+const btnPickup = document.getElementById('btn-pickup');
+const togMouse = document.getElementById('tog-mouse');
+const togBlink = document.getElementById('tog-blink');
+const togBlush = document.getElementById('tog-blush');
 
 // 1. WebGL2 Renderer (Antialiased, exact sRGB, zero halos, zero stray dots)
 const renderer = new THREE.WebGLRenderer({
@@ -40,6 +48,8 @@ function setCameraPreset(preset) {
     camState.tx = 0.0; camState.ty = 0.04; camState.tz = 4.55;
   } else if (preset === 'close') {
     camState.tx = 0.0; camState.ty = 0.34; camState.tz = 2.42;
+  } else if (preset === 'eyes') {
+    camState.tx = 0.0; camState.ty = 0.41; camState.tz = 1.32;
   }
 }
 
@@ -116,16 +126,16 @@ function makeSpriteMat(url, extraUniforms = {}) {
 // LIVE2D WARP DEFORMER SHADERS (True Full-Body Bend + Foot-Pin + 2.5D Head!)
 // ---------------------------------------------------------------------------
 
-// 1. Foot-Pinned Grounded Leg Warp Deformer:
-//    Keeps chunky purple boot soles (uv.y <= 0.24) flat & glued to studio floor while upper thigh
-//    shears smoothly to follow contrapposto hip shift during full-body mouse bending!
+// 1. Foot-Pinned Grounded + 2-Bone Knee/Ankle Walk Leg Warp Deformer (`16x28` mesh):
+//    - Grounded modes: boot soles (uv.y <= 0.24) stay flat & glued to studio floor while upper thigh follows hips!
+//    - Walk cycle: true knee bend (`uKneeBend`) + boot/ankle pitch (`uAnklePitch`) + 2.5D stride depth (`uScaleX`)!
 const legWarpUniforms = {
   uHipShiftX: { value: 0.0 },
   uHipShiftY: { value: 0.0 },
   uGrounded: { value: 1.0 },
 };
 
-function makeLegWarpMat(url, sideSign) {
+function makeLegWarpMat(url, sideSign, legHeight) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthTest: false,
@@ -136,23 +146,110 @@ function makeLegWarpMat(url, sideSign) {
       uHipShiftY: legWarpUniforms.uHipShiftY,
       uGrounded: legWarpUniforms.uGrounded,
       uSide: { value: sideSign },
+      uLegH: { value: legHeight },
+      uKneeBend: { value: 0.0 },
+      uAnklePitch: { value: 0.0 },
+      uScaleX: { value: 1.0 },
     },
     vertexShader: `
-      uniform float uHipShiftX, uHipShiftY, uGrounded, uSide;
+      uniform float uHipShiftX, uHipShiftY, uGrounded, uSide, uLegH, uKneeBend, uAnklePitch, uScaleX;
       varying vec2 vUv;
+
+      vec2 rot2(vec2 p, float a) {
+        float c = cos(a), s = sin(a);
+        return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+      }
+
       void main() {
         vUv = uv;
         vec3 pos = position;
-        // Boot sole (uv.y <= 0.24) stays planted; hip top (uv.y = 0.96) stays pinned to shifting hipsBone!
-        // Because legLBone/legRBone are children of hipsBone (which shifts by +uHipShift),
-        // we counter-shift the boot sole by -(1 - t) * uHipShift when grounded!
+        pos.x *= uScaleX;
+
+        // 1. Spine-2D Knee Bend (pivots cleanly at mid-legging knee, uv.y ~ 0.56 -> local y ~ -0.30 * uLegH)
+        vec2 kneePos = vec2(0.0, -0.30 * uLegH);
+        float wKnee = smoothstep(0.68, 0.44, uv.y);
+        float aKnee = uKneeBend * -uSide * wKnee;
+        vec2 p1 = kneePos + rot2(pos.xy - kneePos, aKnee);
+
+        // 2. Boot / Ankle Pitch (levels chunky purple boot smoothly on stride lift & plant!)
+        vec2 ankleBase = vec2(0.0, -0.54 * uLegH);
+        vec2 anklePos = kneePos + rot2(ankleBase - kneePos, uKneeBend * -uSide);
+        float wAnkle = smoothstep(0.46, 0.24, uv.y);
+        vec2 p2 = anklePos + rot2(p1 - anklePos, uAnklePitch * uSide * wAnkle);
+        pos.xy = p2;
+
+        // 3. Foot-Pin Ground Anchor when standing/bending (boots glued flat to floor!)
         float t = smoothstep(0.22, 0.94, uv.y);
         float footPin = (1.0 - t) * uGrounded;
         pos.x -= uHipShiftX * footPin;
         pos.y -= uHipShiftY * footPin;
-        // Subtle weight-shift knee flex when leaning onto this leg
         float kneeWeight = sin(t * 3.14159) * uGrounded;
         pos.x += uHipShiftX * 0.18 * kneeWeight;
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uTex;
+      varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(uTex, vUv);
+        if (c.a < 0.01) discard;
+        gl_FragColor = c;
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
+// 1b. Spine-2D Dual-Joint Elbow & Wrist Bend Arm Deformer (`20x20` mesh):
+//     Shoulder stays 100% locked at local (0, 0) behind hoodie socket; forearm bends smoothly at elbow
+//     and chibi hand flutters cleanly at wrist with ZERO tearing or stiff-board rotation!
+function makeArmWarpMat(url, sideSign, armLength) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uTex: { value: loadTex(url) },
+      uSide: { value: sideSign },        // -1 = viewer's left arm, +1 = viewer's right arm
+      uArmLen: { value: armLength },
+      uElbowBend: { value: 0.0 },        // positive = curls forearm upward/inward toward face!
+      uWristFlex: { value: 0.0 },        // delayed wrist-hand flutter!
+      uScaleX: { value: 1.0 },           // 2.5D turn foreshortening
+    },
+    vertexShader: `
+      uniform float uSide, uArmLen, uElbowBend, uWristFlex, uScaleX;
+      varying vec2 vUv;
+
+      vec2 rot2(vec2 p, float a) {
+        float c = cos(a), s = sin(a);
+        return vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+      }
+
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        pos.x *= uScaleX;
+
+        // Arm bone unit direction in local shoulder-pivoted space (points diagonally down-outward)
+        vec2 armDir = normalize(vec2(uSide * 0.71, -0.70));
+        float s = clamp(dot(pos.xy, armDir) / max(uArmLen, 0.001), 0.0, 1.0);
+
+        // Joint 1: Smooth Elbow Hinge at s = 0.43 (organic sleeve crease, zero tearing!)
+        vec2 elbowPos = armDir * (uArmLen * 0.43);
+        float wElbow = smoothstep(0.24, 0.56, s);
+        float angElbow = uElbowBend * uSide * wElbow;
+        vec2 p1 = elbowPos + rot2(pos.xy - elbowPos, angElbow);
+
+        // Joint 2: Crisp Wrist / Hand Hinge at s = 0.72 (follows bent elbow cleanly!)
+        vec2 wristLocal = armDir * (uArmLen * 0.72);
+        vec2 wristPos = elbowPos + rot2(wristLocal - elbowPos, uElbowBend * uSide);
+        float wWrist = smoothstep(0.62, 0.79, s);
+        float angWrist = uWristFlex * uSide * wWrist;
+        vec2 p2 = wristPos + rot2(p1 - wristPos, angWrist);
+
+        pos.xy = p2;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
     `,
@@ -176,20 +273,23 @@ const torsoWarpUniforms = {
   uBodyX: { value: 0.0 },
   uBodyY: { value: 0.0 },
   uBodyZ: { value: 0.0 },
+  uTurnYaw: { value: 0.0 },
   uBreath: { value: 0.0 },
 };
 
-// Analytical mirror of the torso vertex shader so shoulders & neck sockets stay 100% locked to the bending hoodie!
-function evalTorsoWarpOffset(baseX, uvX, uvY, bodyX, bodyY, bodyZ, breath) {
+// Analytical mirror of the torso vertex shader so shoulders & neck sockets stay 100% locked to the bending & turning hoodie!
+function evalTorsoWarpOffset(baseX, uvX, uvY, bodyX, bodyY, bodyZ, turnYaw, breath) {
   const v = THREE.MathUtils.clamp((uvY - 0.08) / 0.86, 0.0, 1.0);
   const u = (uvX - 0.5) * 2.0;
   const curve = v * v;
   const centerBulge = Math.cos(THREE.MathUtils.clamp(u * 1.25, -1.57, 1.57));
-  const foreshortenDx = baseX * (-Math.abs(bodyX) * 0.045 * v);
+  const farSide = Math.max(0, u * Math.sign(turnYaw));
+  const foreshortenDx = baseX * (-(Math.abs(bodyX) * 0.045 + Math.abs(turnYaw) * 0.085) * v);
   const dx =
-    foreshortenDx +
+    foreshortenDx -
+    farSide * Math.abs(turnYaw) * 0.030 +
     (bodyX * 0.072 + bodyZ * 0.048) * curve +
-    centerBulge * bodyX * 0.022 * (0.25 + 0.75 * v) +
+    centerBulge * (bodyX * 0.022 + turnYaw * 0.044) * (0.25 + 0.75 * v) +
     u * breath * 0.016 * Math.sin(v * Math.PI);
   const dy =
     -u * (bodyX * 0.026 + bodyZ * 0.022) * v +
@@ -209,10 +309,11 @@ function makeTorsoWarpMat(url) {
       uBodyX: torsoWarpUniforms.uBodyX,
       uBodyY: torsoWarpUniforms.uBodyY,
       uBodyZ: torsoWarpUniforms.uBodyZ,
+      uTurnYaw: torsoWarpUniforms.uTurnYaw,
       uBreath: torsoWarpUniforms.uBreath,
     },
     vertexShader: `
-      uniform float uBodyX, uBodyY, uBodyZ, uBreath;
+      uniform float uBodyX, uBodyY, uBodyZ, uTurnYaw, uBreath;
       varying vec2 vUv;
       void main() {
         vUv = uv;
@@ -221,12 +322,14 @@ function makeTorsoWarpMat(url) {
         float u = (uv.x - 0.5) * 2.0;
         float curve = v * v;
         float centerBulge = cos(clamp(u * 1.25, -1.57, 1.57));
+        float farSide = clamp(u * sign(uTurnYaw), 0.0, 1.0);
 
-        // 2.5D horizontal foreshortening on torso silhouette when turning
-        pos.x *= (1.0 - abs(uBodyX) * 0.045 * v);
-        // Spine C-curve bend + chest 2.5D turn shift + gentle breathing expansion
+        // 2.5D cylindrical torso yaw foreshortening + far-side depth wrap!
+        pos.x *= (1.0 - (abs(uBodyX) * 0.045 + abs(uTurnYaw) * 0.085) * v);
+        pos.x -= farSide * abs(uTurnYaw) * 0.030;
+        // Spine C-curve bend + spherical 2.5D chest/logo/pocket turn + gentle breathing
         pos.x += (uBodyX * 0.072 + uBodyZ * 0.048) * curve;
-        pos.x += centerBulge * uBodyX * 0.022 * (0.25 + 0.75 * v);
+        pos.x += centerBulge * (uBodyX * 0.022 + uTurnYaw * 0.044) * (0.25 + 0.75 * v);
         pos.x += u * uBreath * 0.016 * sin(v * 3.14159);
 
         // Inner-side ribcage compression & outer-side stretch + up/down posture tilt
@@ -375,22 +478,31 @@ const matFrontBangs = new THREE.ShaderMaterial({
   `,
 });
 
-// 5. Independent Skin-Free Live2D Eye Shader (Open Sclera + Clamped Live Violet Iris + Eyelid Squash Blink + Wink/Happy Arc!)
+// 5. True 5-Layer Live2D Eye Shader (Sclera Clip Mask -> Iris -> 1.16x Pupil -> Jiggling Pure-White Shine -> Top Lashes!)
+//    - Top-down eyelid curtain closes naturally over a 100% round iris (ZERO flat cuts, ZERO baked iris ghosts!)
+//    - Independent pupil shifts 1.16x faster for authentic corneal depth + subtle excitement dilation!
+//    - Independent pure-white catchlights track 0.52x + spring-jiggle softly on gaze shifts, blinks & headpats!
 function makeLive2DEyeMat(side) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      uOpenTex: { value: loadTex(`/rig_parts/feat_eye_${side}_open.png`) },
-      uIrisTex: { value: loadTex(`/rig_parts/feat_iris_${side}.png`) },
-      uApTex: { value: loadTex(`/rig_parts/feat_ap_${side}.png`, true) },
+      uScleraTex: { value: loadTex(`/rig_parts/eye_${side}_sclera.png`) },
+      uIrisTex: { value: loadTex(`/rig_parts/eye_${side}_iris.png`) },
+      uPupilTex: { value: loadTex(`/rig_parts/eye_${side}_pupil.png`) },
+      uShineTex: { value: loadTex(`/rig_parts/eye_${side}_shine.png`) },
+      uStarTex: { value: loadTex(`/rig_parts/eye_${side}_star.png`) },
+      uLashesTex: { value: loadTex(`/rig_parts/eye_${side}_lashes.png`) },
       uWinkTex: { value: loadTex(`/rig_parts/feat_eye_${side}_wink.png`) },
       uHappyTex: { value: loadTex(`/rig_parts/feat_eye_${side}_happy.png`) },
       uGaze: { value: new THREE.Vector2(0, 0) },
+      uShineJiggle: { value: new THREE.Vector2(0, 0) },
+      uPupilScale: { value: 1.0 },
       uOpenness: { value: 1.0 },   // 1.0 = wide open, 0.0 = closed wink/blink
       uHappyMix: { value: 0.0 },   // 1.0 = ^ ^ happy laughing arc
-      uClosedMode: { value: 0.0 }, // 0 = blink/wink arc, 1 = happy arc when closed
+      uStarMix: { value: 0.0 },    // 1.0 = glowing golden-white 4-point starry eyes!
+      uIrisCenter: { value: new THREE.Vector2(side === 'l' ? 92.0 / 156.0 : 64.0 / 156.0, 1.0 - 71.0 / 126.0) },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -400,46 +512,83 @@ function makeLive2DEyeMat(side) {
       }
     `,
     fragmentShader: `
-      uniform sampler2D uOpenTex, uIrisTex, uApTex, uWinkTex, uHappyTex;
-      uniform vec2 uGaze;
-      uniform float uOpenness, uHappyMix, uClosedMode;
+      uniform sampler2D uScleraTex, uIrisTex, uPupilTex, uShineTex, uStarTex, uLashesTex, uWinkTex, uHappyTex;
+      uniform vec2 uGaze, uShineJiggle, uIrisCenter;
+      uniform float uOpenness, uHappyMix, uStarMix, uPupilScale;
       varying vec2 vUv;
+
+      // Helper: clean alpha-over compositing in premultiplied color space (zero dark edge seams!)
+      vec4 overPM(vec4 dstPM, vec4 src) {
+        vec4 srcPM = vec4(src.rgb * src.a, src.a);
+        return srcPM + dstPM * (1.0 - srcPM.a);
+      }
 
       void main() {
         // Closed eye state (Wink / Blink / Happy ^ ^)
         vec4 closedWink = texture2D(uWinkTex, vUv);
         vec4 closedHappy = texture2D(uHappyTex, vUv);
-        vec4 closedCol = mix(closedWink, closedHappy, clamp(uHappyMix + uClosedMode, 0.0, 1.0));
+        vec4 closedCol = mix(closedWink, closedHappy, clamp(uHappyMix, 0.0, 1.0));
 
-        // Open eye state with vertical eyelid squash (authentic Live2D blink closure!)
-        float openScale = max(0.16, uOpenness);
-        // Squash UV vertically around the lower-middle eyelid pivot (uv.y = 0.44)
-        vec2 eyeUv = vec2(vUv.x, (vUv.y - 0.44) / openScale + 0.44);
-        vec4 openCol = vec4(0.0);
-        if (eyeUv.y >= 0.0 && eyeUv.y <= 1.0) {
-          vec4 frame = texture2D(uOpenTex, eyeUv);
-          float ap = texture2D(uApTex, eyeUv).r;
-          // Shift standalone violet iris cleanly inside sclera aperture!
-          vec2 irisUv = eyeUv - uGaze * vec2(0.095, 0.068);
-          vec4 iris = texture2D(uIrisTex, irisUv);
-          float irA = iris.a * clamp(ap * 1.45, 0.0, 1.0);
-          // Composite iris cleanly over white sclera while preserving crisp dark plum lashes on top!
-          float lashDark = 1.0 - smoothstep(0.18, 0.52, dot(frame.rgb, vec3(0.333)));
-          float irisMask = irA * (1.0 - lashDark * 0.85);
-          vec3 rgb = mix(frame.rgb, iris.rgb, irisMask);
-          float a = max(frame.a, irisMask);
-          openCol = vec4(rgb, a);
+        // Open eye state with TRUE Top-Down Live2D Eyelid Curtain (pivots at lower-lid baseline uv.y = 0.24!)
+        float openScale = max(0.10, uOpenness);
+        vec2 lidUv = vec2(vUv.x, (vUv.y - 0.24) / openScale + 0.24);
+        vec4 openPM = vec4(0.0);
+
+        if (lidUv.y >= 0.0 && lidUv.y <= 1.0) {
+          // L1: Smooth Almond Sclera + Exact Curved Clip Mask!
+          vec4 scl = texture2D(uScleraTex, lidUv);
+          float clipMask = scl.a;
+
+          // Subtle vertical eyelid drop pushes iris/pupil slightly down only at deep half-blink
+          float blinkDrop = (1.0 - clamp(uOpenness, 0.0, 1.0)) * 0.032;
+
+          // L2: Complete Standalone Violet Iris (stays 100% round inside shrinking sclera clip mask!)
+          vec2 irisUv = vUv - vec2(uGaze.x * 0.092, uGaze.y * 0.078 - blinkDrop);
+          vec4 ir = (irisUv.x >= 0.0 && irisUv.x <= 1.0 && irisUv.y >= 0.0 && irisUv.y <= 1.0)
+            ? texture2D(uIrisTex, irisUv) : vec4(0.0);
+          ir.a *= clipMask;
+
+          // L3: Independent Center Pupil (1.16x corneal depth parallax + subtle excitement dilation!)
+          vec2 pupShift = vec2(uGaze.x * 0.107, uGaze.y * 0.091 - blinkDrop);
+          vec2 pupBase = vUv - pupShift;
+          vec2 pupUv = (pupBase - uIrisCenter) / max(0.75, uPupilScale) + uIrisCenter;
+          vec4 pu = (pupUv.x >= 0.0 && pupUv.x <= 1.0 && pupUv.y >= 0.0 && pupUv.y <= 1.0)
+            ? texture2D(uPupilTex, pupUv) : vec4(0.0);
+          pu.a *= ir.a;
+
+          // L4: Independent Pure-White Specular Catchlights + Optional Starry-Eyed Sparkle Overlay!
+          vec2 shUv = vUv - vec2(uGaze.x * 0.048, uGaze.y * 0.042 - blinkDrop * 0.5) - uShineJiggle;
+          vec4 sh = (shUv.x >= 0.0 && shUv.x <= 1.0 && shUv.y >= 0.0 && shUv.y <= 1.0)
+            ? texture2D(uShineTex, shUv) : vec4(0.0);
+          sh.a *= clipMask;
+
+          vec4 st = vec4(0.0);
+          if (uStarMix > 0.01) {
+            vec2 stUv = vUv - vec2(uGaze.x * 0.088, uGaze.y * 0.074 - blinkDrop) - uShineJiggle * 0.85;
+            if (stUv.x >= 0.0 && stUv.x <= 1.0 && stUv.y >= 0.0 && stUv.y <= 1.0) {
+              st = texture2D(uStarTex, stUv);
+              st.a *= clipMask * uStarMix;
+            }
+          }
+
+          // L5: Crisp Dark-Plum Eyelashes + Double-Eyelid Fold + Lower Rim/Ticks (STRICTLY ON TOP!)
+          vec4 lash = texture2D(uLashesTex, lidUv);
+
+          // Strict back-to-front Live2D compositing stack: Sclera -> Iris -> Pupil -> Star -> Shine -> Lashes!
+          openPM = vec4(scl.rgb * scl.a, scl.a);
+          openPM = overPM(openPM, ir);
+          openPM = overPM(openPM, pu);
+          if (st.a > 0.005) openPM = overPM(openPM, st);
+          openPM = overPM(openPM, sh);
+          openPM = overPM(openPM, lash);
         }
 
-        // Smooth handoff: wide open -> squashing eyelid -> crisp dark-plum closed/wink/happy lash arc!
-        float closeMix = 1.0 - smoothstep(0.18, 0.42, uOpenness);
-        // Premultiplied-style alpha blend to prevent any dark edge flicker during transitions
-        vec3 pmOpen = openCol.rgb * openCol.a;
-        vec3 pmClosed = closedCol.rgb * closedCol.a;
-        float outA = mix(openCol.a, closedCol.a, closeMix);
-        if (outA < 0.01) discard;
-        vec3 outRgb = mix(pmOpen, pmClosed, closeMix) / max(outA, 0.001);
-        gl_FragColor = vec4(outRgb, outA);
+        // Smooth handoff: top-down eyelid curtain -> crisp closed/wink/happy lash curve!
+        float closeMix = 1.0 - smoothstep(0.14, 0.34, uOpenness);
+        vec4 closedPM = vec4(closedCol.rgb * closedCol.a, closedCol.a);
+        vec4 finalPM = mix(openPM, closedPM, closeMix);
+        if (finalPM.a < 0.01) discard;
+        gl_FragColor = vec4(finalPM.rgb / max(finalPM.a, 0.001), finalPM.a);
         #include <colorspace_fragment>
       }
     `,
@@ -546,52 +695,126 @@ const hipsBone = new THREE.Group();
 hipsBone.position.set(0, HIPS_BASE_Y, 0);
 groundPivot.add(hipsBone);
 
-// Legs (`12x24` foot-pinned meshes, renderOrder = 2)
+// Legs (`16x28` foot-pinned standing legs + dedicated studio-illustrated Bent-Knee Lift & Heel-Strike Walk legs!)
 const legW = 76 * PX, legH = legW * (545 / 276);
+const LEG_L_BASE = { x: -42 * PX, y: -24 * PX };
+const LEG_R_BASE = { x: 42 * PX, y: -24 * PX };
+
+const walkLiftH = legH * 0.96, walkLiftW = walkLiftH * (387 / 646);
+const walkStepH = legH * 1.03, walkStepW = walkStepH * (365 / 712);
+
+function buildWalkLegAttachments(side) {
+  // Right-facing 3/4 walk sprites (`_r`) used for cohesive 3/4 right walk cycle!
+  const stepMat = makeSpriteMat('/rig_parts/part_leg_walk_step_r.png');
+  const stepMesh = new THREE.Mesh(makePivotedGeo(walkStepW, walkStepH, 0.33, 0.14), stepMat);
+  stepMesh.renderOrder = 2;
+  stepMesh.visible = false;
+
+  const liftMat = makeSpriteMat('/rig_parts/part_leg_walk_lift_r.png');
+  const liftMesh = new THREE.Mesh(makePivotedGeo(walkLiftW, walkLiftH, 0.31, 0.14), liftMat);
+  liftMesh.renderOrder = 2;
+  liftMesh.visible = false;
+
+  // Mirrored lift boot (`_l`) for symmetrical mid-air Happy Hop kicks!
+  const hopLiftMat = makeSpriteMat(side === 'l' ? '/rig_parts/part_leg_walk_lift_l.png' : '/rig_parts/part_leg_walk_lift_r.png');
+  const hopLiftMesh = new THREE.Mesh(makePivotedGeo(walkLiftW, walkLiftH, side === 'l' ? 0.69 : 0.31, 0.14), hopLiftMat);
+  hopLiftMesh.renderOrder = 2;
+  hopLiftMesh.visible = false;
+
+  return { stepMesh, liftMesh, hopLiftMesh };
+}
+
+const matLegL = makeLegWarpMat('/rig_parts/part_leg_l.png', -1, legH);
 const legLBone = new THREE.Group();
-legLBone.position.set(-42 * PX, -24 * PX, 0);
-const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 12, 24), makeLegWarpMat('/rig_parts/part_leg_l.png', -1));
+legLBone.position.set(LEG_L_BASE.x, LEG_L_BASE.y, 0);
+const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), matLegL);
 meshLegL.renderOrder = 2;
 legLBone.add(meshLegL);
+const walkLegL = buildWalkLegAttachments('l');
+legLBone.add(walkLegL.stepMesh, walkLegL.liftMesh, walkLegL.hopLiftMesh);
 hipsBone.add(legLBone);
 
+const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
 const legRBone = new THREE.Group();
-legRBone.position.set(42 * PX, -24 * PX, 0);
-const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 12, 24), makeLegWarpMat('/rig_parts/part_leg_r.png', 1));
+legRBone.position.set(LEG_R_BASE.x, LEG_R_BASE.y, 0);
+const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), matLegR);
 meshLegR.renderOrder = 2;
 legRBone.add(meshLegR);
+const walkLegR = buildWalkLegAttachments('r');
+legRBone.add(walkLegR.stepMesh, walkLegR.liftMesh, walkLegR.hopLiftMesh);
 hipsBone.add(legRBone);
 
-// Torso Bone (`24x32` Curved Spine C-Bend Warp Deformer, renderOrder = 4 & Collar = 6!)
+// Torso Bone (`24x32` Curved Spine C-Bend Warp Deformer, renderOrder = 6 & Collar = 8 -> sleeves & cuffs tuck cleanly!)
 const torsoW = 166 * PX, torsoH = torsoW * (715 / 536);
 const torsoBone = new THREE.Group();
 torsoBone.position.set(0, 52 * PX, 0);
 const meshTorso = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeTorsoWarpMat('/rig_parts/part_torso.png'));
-meshTorso.renderOrder = 4;
+meshTorso.renderOrder = 6;
 torsoBone.add(meshTorso);
 
 const meshCollarFront = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeTorsoWarpMat('/rig_parts/part_collar_front.png'));
-meshCollarFront.renderOrder = 6;
+meshCollarFront.renderOrder = 8;
 torsoBone.add(meshCollarFront);
 hipsBone.add(torsoBone);
 
-// Arms (children of torsoBone, tucked slightly deeper inside hoodie shoulder sockets -> zero seam at ±100% bend!)
+// Arms (`20x20` resting dual-joint arms + dedicated studio-illustrated Waving Sleeve / Open Palm swap attachments!)
 const armW = 118 * PX, armH = armW * (471 / 480);
+const armLen = armW * 1.04;
 const ARM_L_BASE = { x: -63 * PX, y: 52 * PX };
 const ARM_R_BASE = { x: 63 * PX, y: 52 * PX };
 
+const waveSlvW = 104 * PX, waveSlvH = waveSlvW * (494 / 525);
+const waveHandW = 54 * PX, waveHandH = waveHandW * (407 / 372);
+
+function buildWaveArmAttachment(sideSign) {
+  const s = sideSign > 0 ? 'r' : 'l';
+  const pivU = sideSign > 0 ? 0.20 : 0.80;
+  const pivV = 0.24;
+  const sockU = sideSign > 0 ? 0.86 : 0.14;
+  const sockV = 0.35;
+
+  const grp = new THREE.Group();
+  grp.visible = false;
+
+  // Back bent purple waving sleeve (behind torso shoulder & behind wrist stub!)
+  const slvMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave.png`));
+  slvMesh.renderOrder = 3;
+  grp.add(slvMesh);
+
+  // Independent Wrist-Pivoted Open Front-Facing Chibi Palm (tucked strictly INSIDE purple sleeve cuff!)
+  const handBone = new THREE.Group();
+  handBone.position.set((sockU - pivU) * waveSlvW, (pivV - sockV) * waveSlvH, 0);
+  const handMesh = new THREE.Mesh(makePivotedGeo(waveHandW, waveHandH, 0.50, 0.84), makeSpriteMat(`/rig_parts/part_hand_${s}_wave.png`));
+  handMesh.renderOrder = 4;
+  handBone.add(handMesh);
+  grp.add(handBone);
+
+  // Front ribbed purple cuff lip mask (covers bottom wrist stub cleanly!)
+  const cuffMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave_cuff.png`));
+  cuffMesh.renderOrder = 5;
+  grp.add(cuffMesh);
+
+  return { grp, handBone };
+}
+
+const matArmL = makeArmWarpMat('/rig_parts/part_arm_l.png', -1.0, armLen);
 const armLBone = new THREE.Group();
 armLBone.position.set(ARM_L_BASE.x, ARM_L_BASE.y, 0);
-const meshArmL = new THREE.Mesh(makePivotedGeo(armW, armH, 0.82, 0.18), makeSpriteMat('/rig_parts/part_arm_l.png'));
+const meshArmL = new THREE.Mesh(makePivotedGeo(armW, armH, 0.82, 0.18, 20, 20), matArmL);
 meshArmL.renderOrder = 3;
 armLBone.add(meshArmL);
+const waveArmL = buildWaveArmAttachment(-1);
+armLBone.add(waveArmL.grp);
 torsoBone.add(armLBone);
 
+const matArmR = makeArmWarpMat('/rig_parts/part_arm_r.png', 1.0, armLen);
 const armRBone = new THREE.Group();
 armRBone.position.set(ARM_R_BASE.x, ARM_R_BASE.y, 0);
-const meshArmR = new THREE.Mesh(makePivotedGeo(armW, armH, 0.18, 0.18), makeSpriteMat('/rig_parts/part_arm_r.png'));
+const meshArmR = new THREE.Mesh(makePivotedGeo(armW, armH, 0.18, 0.18, 20, 20), matArmR);
 meshArmR.renderOrder = 3;
 armRBone.add(meshArmR);
+const waveArmR = buildWaveArmAttachment(1);
+armRBone.add(waveArmR.grp);
 torsoBone.add(armRBone);
 
 // Neck-Blended Head Bone (child of torsoBone, snugly seated inside purple hood collar!)
@@ -601,9 +824,9 @@ const headBone = new THREE.Group();
 headBone.position.set(0, HEAD_BASE_Y, 0);
 torsoBone.add(headBone);
 
-// L5: Unchanging Bare Face Base (`24x24` Warp Deformer, renderOrder = 5)
+// L7: Unchanging Bare Face Base (`24x24` Warp Deformer, renderOrder = 7)
 const meshFaceBase = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), matFaceBase);
-meshFaceBase.renderOrder = 5;
+meshFaceBase.renderOrder = 7;
 headBone.add(meshFaceBase);
 
 // Helper to convert canonical normalized head coords -> exact local position inside `headBone`
@@ -616,13 +839,13 @@ function featPos(f) {
   };
 }
 
-// L7: Independent Left & Right Live2D Eyes (behind Front Bangs! Far-eye foreshortening + smooth blink + live violet iris!)
+// L9: Independent Left & Right Live2D Eyes (behind Front Bangs!)
 const fpEyeL = featPos(FEAT.eye_l);
 const matEyeL = makeLive2DEyeMat('l');
 const eyeLGroup = new THREE.Group();
 eyeLGroup.position.set(fpEyeL.x, fpEyeL.y, 0);
 const meshEyeL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.w, fpEyeL.h), matEyeL);
-meshEyeL.renderOrder = 7;
+meshEyeL.renderOrder = 9;
 eyeLGroup.add(meshEyeL);
 headBone.add(eyeLGroup);
 
@@ -631,16 +854,16 @@ const matEyeR = makeLive2DEyeMat('r');
 const eyeRGroup = new THREE.Group();
 eyeRGroup.position.set(fpEyeR.x, fpEyeR.y, 0);
 const meshEyeR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.w, fpEyeR.h), matEyeR);
-meshEyeR.renderOrder = 7;
+meshEyeR.renderOrder = 9;
 eyeRGroup.add(meshEyeR);
 headBone.add(eyeRGroup);
 
-// L8: Independent Smooth Eyebrows (behind Front Bangs -> peek naturally at every Angle X/Y!)
+// L10: Independent Smooth Eyebrows (behind Front Bangs -> peek naturally at every Angle X/Y!)
 const fpBrowL = featPos(FEAT.brow_l);
 const browLGroup = new THREE.Group();
 browLGroup.position.set(fpBrowL.x, fpBrowL.y, 0);
 const meshBrowL = new THREE.Mesh(new THREE.PlaneGeometry(fpBrowL.w, fpBrowL.h), makeSpriteMat('/rig_parts/feat_brow_l.png'));
-meshBrowL.renderOrder = 8;
+meshBrowL.renderOrder = 10;
 browLGroup.add(meshBrowL);
 headBone.add(browLGroup);
 
@@ -648,36 +871,41 @@ const fpBrowR = featPos(FEAT.brow_r);
 const browRGroup = new THREE.Group();
 browRGroup.position.set(fpBrowR.x, fpBrowR.y, 0);
 const meshBrowR = new THREE.Mesh(new THREE.PlaneGeometry(fpBrowR.w, fpBrowR.h), makeSpriteMat('/rig_parts/feat_brow_r.png'));
-meshBrowR.renderOrder = 8;
+meshBrowR.renderOrder = 10;
 browRGroup.add(meshBrowR);
 headBone.add(browRGroup);
 
-// L9: Independent Mouth (Skin-Free Smile <-> Skin-Free Happy Open D-Mouth -> 0.0 Skin Color Shift!)
+// L11: Independent 6-Variant Skin-Free Mouths (Smile, Happy, Surprised O, Pouty, Smug :3, Sleepy -> 0.0 Skin Color Shift!)
 const fpMouth = featPos(FEAT.mouth);
 const mouthGroup = new THREE.Group();
 mouthGroup.position.set(fpMouth.x, fpMouth.y, 0);
-const matMouthSmile = makeSpriteMat('/rig_parts/feat_mouth_smile.png');
-const matMouthHappy = makeSpriteMat('/rig_parts/feat_mouth_happy.png');
-matMouthHappy.uniforms.uOpacity.value = 0.0;
-const meshMouthSmile = new THREE.Mesh(new THREE.PlaneGeometry(fpMouth.w, fpMouth.h), matMouthSmile);
-const meshMouthHappy = new THREE.Mesh(new THREE.PlaneGeometry(fpMouth.w, fpMouth.h), matMouthHappy);
-meshMouthSmile.renderOrder = 9;
-meshMouthHappy.renderOrder = 9;
-mouthGroup.add(meshMouthSmile);
-mouthGroup.add(meshMouthHappy);
+const mouthMats = {
+  smile:     makeSpriteMat('/rig_parts/feat_mouth_smile.png'),
+  happy:     makeSpriteMat('/rig_parts/feat_mouth_happy.png'),
+  surprised: makeSpriteMat('/rig_parts/feat_mouth_surprised.png'),
+  pout:      makeSpriteMat('/rig_parts/feat_mouth_pout.png'),
+  cat:       makeSpriteMat('/rig_parts/feat_mouth_cat.png'),
+  sleepy:    makeSpriteMat('/rig_parts/feat_mouth_sleepy.png'),
+};
+Object.entries(mouthMats).forEach(([k, mat]) => {
+  mat.uniforms.uOpacity.value = k === 'smile' ? 1.0 : 0.0;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(fpMouth.w, fpMouth.h), mat);
+  m.renderOrder = 11;
+  mouthGroup.add(m);
+});
 headBone.add(mouthGroup);
 
-// L10: Standalone Front Bangs (`24x24` Warp Deformer strictly ABOVE eyes & brows -> ZERO Hair Cut-Off EVER!)
+// L12: Standalone Front Bangs (`24x24` Warp Deformer strictly ABOVE eyes & brows -> ZERO Hair Cut-Off EVER!)
 const meshFrontBangs = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), matFrontBangs);
-meshFrontBangs.renderOrder = 10;
+meshFrontBangs.renderOrder = 12;
 headBone.add(meshFrontBangs);
 
-// L11: Standalone Crown Ahoge Bone (tracks skull crown + snappy spring!)
+// L13: Standalone Crown Ahoge Bone (tracks skull crown + snappy spring!)
 const ahogeW = 54 * PX, ahogeH = ahogeW * (174 / 153);
 const ahogeBone = new THREE.Group();
 ahogeBone.position.set(-2 * PX, 230 * PX, 0);
 const meshAhoge = new THREE.Mesh(makePivotedGeo(ahogeW, ahogeH, 0.45, 0.88), makeSpriteMat('/rig_parts/part_ahoge.png'));
-meshAhoge.renderOrder = 11;
+meshAhoge.renderOrder = 13;
 ahogeBone.add(meshAhoge);
 headBone.add(ahogeBone);
 
@@ -723,7 +951,7 @@ const sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({
   depthTest: false,
   depthWrite: false,
 }));
-sparkles.renderOrder = 12;
+sparkles.renderOrder = 14;
 scene.add(sparkles);
 
 function burstSparkles(cx, cy) {
@@ -735,31 +963,47 @@ function burstSparkles(cx, cy) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. EXPRESSIONS, MOODS & CASCADED PHYSICS SPRINGS
+// 3. ALL 10 LIVE2D EXPRESSIONS, 8 FULL-BODY MOTIONS & CASCADED PHYSICS SPRINGS
 // ---------------------------------------------------------------------------
 // `eyeL` = viewer's left eye (Yulya's anatomical right eye)
 // `eyeR` = viewer's right eye (Yulya's anatomical left eye)
 const EXPR_CFG = {
-  relaxed: { openL: 1.0, openR: 1.0, happy: 0.0, browLift: 0.0 },
-  wink_l:  { openL: 1.0, openR: 0.0, happy: 0.0, browLift: 0.15 },
-  wink_r:  { openL: 0.0, openR: 1.0, happy: 0.0, browLift: 0.15 },
-  happy:   { openL: 0.0, openR: 0.0, happy: 1.0, browLift: 0.45 },
+  relaxed:   { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.00, browTiltL:  0.00, browTiltR:  0.00, pupil: 1.00, blush: 0.00 },
+  happy:     { openL: 0.00, openR: 0.00, happy: 1.0, star: 0.0, mouth: 'happy',     browLift:  0.45, browTiltL:  0.06, browTiltR: -0.06, pupil: 1.05, blush: 0.40 },
+  wink_l:    { openL: 1.00, openR: 0.00, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.15, browTiltL:  0.04, browTiltR: -0.04, pupil: 1.04, blush: 0.25 },
+  wink_r:    { openL: 0.00, openR: 1.00, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.15, browTiltL:  0.04, browTiltR: -0.04, pupil: 1.04, blush: 0.25 },
+  starry:    { openL: 1.00, openR: 1.00, happy: 0.0, star: 1.0, mouth: 'happy',     browLift:  0.55, browTiltL:  0.08, browTiltR: -0.08, pupil: 1.14, blush: 0.55 },
+  surprised: { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, mouth: 'surprised', browLift:  0.85, browTiltL:  0.12, browTiltR: -0.12, pupil: 0.84, blush: 0.20 },
+  pouty:     { openL: 0.78, openR: 0.78, happy: 0.0, star: 0.0, mouth: 'pout',      browLift: -0.35, browTiltL: -0.22, browTiltR:  0.22, pupil: 0.96, blush: 0.65 },
+  shy:       { openL: 0.84, openR: 0.84, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.22, browTiltL:  0.18, browTiltR: -0.18, pupil: 1.06, blush: 1.00 },
+  smug:      { openL: 0.72, openR: 0.72, happy: 0.0, star: 0.0, mouth: 'cat',       browLift:  0.10, browTiltL: -0.10, browTiltR:  0.18, pupil: 0.98, blush: 0.30 },
+  sleepy:    { openL: 0.44, openR: 0.44, happy: 0.0, star: 0.0, mouth: 'sleepy',    browLift: -0.28, browTiltL:  0.14, browTiltR: -0.14, pupil: 0.94, blush: 0.15 },
 };
 
 let targetExpr = 'relaxed';
 let activeMode = 'idle';
 let bounceScale = 1.0;
 let parallaxScale = 1.0;
+let manualTurnYaw = 0.0;
+let manualEyeOpen = 1.0;
+let mouseTrackEnabled = true;
+let autoBlinkEnabled = true;
+let extraBlushEnabled = false;
 let blushTarget = 0.0;
 let revertTimer = 0;
 
 // Smooth expression channels (no harsh frame snapping!)
-const exprState = { openL: 1.0, openR: 1.0, happy: 0.0, browLift: 0.0 };
+const exprState = {
+  openL: 1.0, openR: 1.0, happy: 0.0, star: 0.0,
+  browLift: 0.0, browTiltL: 0.0, browTiltR: 0.0, pupil: 1.0,
+};
 
 function setExpression(name, tempSec = 0) {
   if (!EXPR_CFG[name]) return;
   targetExpr = name;
   revertTimer = tempSec;
+  blushTarget = EXPR_CFG[name].blush;
+  if (name === 'starry') eyeShineSpringY.impulse(-0.18 * bounceScale);
   document.querySelectorAll('[data-expr]').forEach((b) => b.classList.toggle('active', b.dataset.expr === name));
 }
 
@@ -771,10 +1015,33 @@ function setMode(mode) {
     blushTarget = 0.55;
     squishSpring.impulse(0.6);
     ahogeSpring.impulse(4.0);
+  } else if (mode === 'walk') {
+    setExpression('relaxed', 0);
+    blushTarget = 0.25;
+    squishSpring.impulse(0.5);
+    ahogeSpring.impulse(2.8);
+  } else if (mode === 'turn') {
+    setExpression('relaxed', 0);
+    blushTarget = 0.20;
+    squishSpring.impulse(0.35);
+    ahogeSpring.impulse(2.4);
   } else if (mode === 'hop') {
     setExpression('happy', 0);
     blushTarget = 0.65;
     burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65);
+  } else if (mode === 'dance') {
+    setExpression('starry', 0);
+    blushTarget = 0.65;
+    squishSpring.impulse(0.9);
+    ahogeSpring.impulse(4.5);
+    burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.55);
+  } else if (mode === 'shy') {
+    setExpression('shy', 0);
+    blushTarget = 1.0;
+    headTiltSpring.impulse(0.25);
+  } else if (mode === 'doze') {
+    setExpression('sleepy', 0);
+    blushTarget = 0.15;
   } else {
     setExpression('relaxed', 0);
     blushTarget = 0.0;
@@ -795,6 +1062,9 @@ const tailL2 = new Spring1D(30, 4.1);
 const tailR1 = new Spring1D(46, 5.4);
 const tailR2 = new Spring1D(32, 4.3);
 const ahogeSpring = new Spring1D(175, 6.0);
+// Live2D Eye-Shine Specular Jiggle Springs (soft glassy twinkle on gaze flicks, blinks & headpats!)
+const eyeShineSpringX = new Spring1D(190, 9.0);
+const eyeShineSpringY = new Spring1D(190, 9.0);
 const posXSpring = new Spring1D(75, 9.0);
 const posYSpring = new Spring1D(110, 9.5);
 
@@ -805,6 +1075,7 @@ function triggerHeadpat() {
   squishSpring.impulse(1.25 * bounceScale);
   ahogeSpring.impulse(6.0 * bounceScale);
   bangsSpring.impulse((Math.random() < 0.5 ? 1 : -1) * 1.4 * bounceScale);
+  eyeShineSpringY.impulse(-0.22 * bounceScale);
   tailL1.impulse(-0.34 * bounceScale);
   tailR1.impulse(0.34 * bounceScale);
   headTiltSpring.impulse((Math.random() < 0.5 ? 1 : -1) * 0.36);
@@ -816,6 +1087,7 @@ function triggerHeadpat() {
 // ---------------------------------------------------------------------------
 const mouseRaw = new THREE.Vector2(0, 0);
 const eyeSmooth = new THREE.Vector2(0, 0);
+const eyePrev = new THREE.Vector2(0, 0);
 const headSmooth = new THREE.Vector2(0, 0);
 const headPrev = new THREE.Vector2(0, 0);
 const bodySmooth = new THREE.Vector2(0, 0);
@@ -912,11 +1184,56 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
-// UI Wiring
+// UI Wiring (Full Studio Capability Inspector!)
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
 document.getElementById('btn-headpat').onclick = () => triggerHeadpat();
+document.getElementById('btn-blink').onclick = () => {
+  blinkProgress = 0;
+};
+btnPickup.onclick = () => {
+  pickedUp = !pickedUp;
+  btnPickup.classList.toggle('active', pickedUp);
+  if (pickedUp) {
+    posXSpring.target = 0.0;
+    posYSpring.target = 0.16;
+    setExpression('surprised', 0);
+    blushTarget = 0.75;
+    tailL1.impulse(-0.35 * bounceScale);
+    tailR1.impulse(0.35 * bounceScale);
+  } else {
+    posXSpring.target = 0.0;
+    posYSpring.target = 0.0;
+    squishSpring.impulse(2.2 * bounceScale);
+    headSquishSpring.impulse(1.4 * bounceScale);
+    setExpression('happy', 1.2);
+    burstSparkles(chibiRoot.position.x, -0.72);
+  }
+};
+document.getElementById('btn-sparkles').onclick = () => {
+  posYSpring.impulse(3.0 * bounceScale);
+  squishSpring.impulse(-1.2 * bounceScale);
+  ahogeSpring.impulse(5.5 * bounceScale);
+  eyeShineSpringY.impulse(-0.22 * bounceScale);
+  setExpression('starry', 1.8);
+  burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.45);
+};
 document.querySelectorAll('[data-expr]').forEach((b) => { b.onclick = () => setExpression(b.dataset.expr, 0); });
 document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => setCameraPreset(b.dataset.cam); });
+
+togMouse.onclick = () => {
+  mouseTrackEnabled = !mouseTrackEnabled;
+  togMouse.classList.toggle('active', mouseTrackEnabled);
+  if (!mouseTrackEnabled) mouseRaw.set(0, 0);
+};
+togBlink.onclick = () => {
+  autoBlinkEnabled = !autoBlinkEnabled;
+  togBlink.classList.toggle('active', autoBlinkEnabled);
+};
+togBlush.onclick = () => {
+  extraBlushEnabled = !extraBlushEnabled;
+  togBlush.classList.toggle('active', extraBlushEnabled);
+};
+
 bounceSlider.addEventListener('input', (e) => {
   const v = parseFloat(e.target.value);
   bounceScale = v / 100.0;
@@ -927,6 +1244,36 @@ depthSlider.addEventListener('input', (e) => {
   parallaxScale = v / 100.0;
   depthValEl.textContent = `${Math.round(v)}%`;
 });
+turnSlider.addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  manualTurnYaw = v / 100.0;
+  turnValEl.textContent = `${Math.round(v * 0.45)}°`;
+});
+eyeOpenSlider.addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value);
+  manualEyeOpen = v / 100.0;
+  eyeOpenValEl.textContent = `${Math.round(v)}%`;
+});
+
+document.getElementById('btn-reset').onclick = () => {
+  pickedUp = false;
+  btnPickup.classList.remove('active');
+  posXSpring.target = 0; posYSpring.target = 0;
+  mouseTrackEnabled = true; togMouse.classList.add('active');
+  autoBlinkEnabled = true; togBlink.classList.add('active');
+  extraBlushEnabled = false; togBlush.classList.remove('active');
+  manualTurnYaw = 0; turnSlider.value = '0'; turnValEl.textContent = '0°';
+  manualEyeOpen = 1; eyeOpenSlider.value = '100'; eyeOpenValEl.textContent = '100%';
+  bounceScale = 1; bounceSlider.value = '100'; bounceValEl.textContent = '100%';
+  parallaxScale = 1; depthSlider.value = '100'; depthValEl.textContent = '100%';
+  mouseRaw.set(0, 0);
+  setMode('idle');
+  setExpression('relaxed', 0);
+  setCameraPreset('full');
+};
+
+let debugBlinkOverride = null;
+let debugTimeOverride = null;
 
 // Debug & Automated Visual Stress QA Hooks
 window.__chibiDebug = {
@@ -935,10 +1282,24 @@ window.__chibiDebug = {
   setExpression,
   setCameraPreset,
   triggerHeadpat,
+  setBlinkOverride: (val) => { debugBlinkOverride = val; },
+  setTimeOverride: (val) => { debugTimeOverride = val; },
+  setTurnYaw: (v) => {
+    manualTurnYaw = THREE.MathUtils.clamp(v, -1, 1);
+    turnSlider.value = String(Math.round(manualTurnYaw * 100));
+    turnValEl.textContent = `${Math.round(manualTurnYaw * 45)}°`;
+  },
+  setEyeZoom: () => {
+    camState.tx = 0.0; camState.ty = 0.41; camState.tz = 1.26;
+    camState.x = camState.tx; camState.y = camState.ty; camState.z = camState.tz;
+    camera.position.set(camState.x, camState.y, camState.z);
+    camera.lookAt(camState.x, camState.y, 0);
+  },
   setMouse: (x, y, instant = true) => {
     mouseRaw.set(x, y);
     if (instant) {
       eyeSmooth.set(x, y);
+      eyePrev.set(x, y);
       headSmooth.set(x, y);
       headPrev.set(x, y);
       bodySmooth.set(x, y);
@@ -994,7 +1355,7 @@ function animate() {
   if (dt > 0) smoothedFps = smoothedFps * 0.92 + (1 / dt) * 0.08;
   frameCount++;
   timeAcc += dt;
-  const t = timeAcc;
+  const t = debugTimeOverride !== null ? debugTimeOverride : timeAcc;
 
   // Camera smooth framing
   const cLerp = Math.min(1, dt * 8.0);
@@ -1005,15 +1366,21 @@ function animate() {
   camera.lookAt(camState.x, camState.y, 0);
 
   // Staggered Live2D mouse tracking: Eyes lead -> Head follows -> Full Body bends with weight!
+  const activeMouse = mouseTrackEnabled ? mouseRaw : new THREE.Vector2(0, 0);
+  eyePrev.copy(eyeSmooth);
   headPrev.copy(headSmooth);
-  eyeSmooth.lerp(mouseRaw, Math.min(1, dt * 14.0));
-  headSmooth.lerp(mouseRaw, Math.min(1, dt * 8.2));
-  bodySmooth.lerp(mouseRaw, Math.min(1, dt * 4.6));
+  eyeSmooth.lerp(activeMouse, Math.min(1, dt * 14.0));
+  headSmooth.lerp(activeMouse, Math.min(1, dt * 8.2));
+  bodySmooth.lerp(activeMouse, Math.min(1, dt * 4.6));
 
+  const evx = (eyeSmooth.x - eyePrev.x) / Math.max(dt, 0.008);
+  const evy = (eyeSmooth.y - eyePrev.y) / Math.max(dt, 0.008);
   const hvx = (headSmooth.x - headPrev.x) / Math.max(dt, 0.008);
   const hvy = (headSmooth.y - headPrev.y) / Math.max(dt, 0.008);
 
-  // Decoupled Physics Impulses (Live2D golden rule: hair, bangs & sleeves react to velocity!)
+  // Decoupled Physics Impulses (Live2D golden rule: hair, bangs, eye-shine & sleeves react to velocity!)
+  eyeShineSpringX.impulse(-evx * 0.0045 * bounceScale);
+  eyeShineSpringY.impulse(-evy * 0.0045 * bounceScale);
   bangsSpring.impulse(-hvx * 0.14 * bounceScale);
   ahogeSpring.impulse(-hvx * 0.25 * bounceScale);
   armLSpring.impulse(-hvx * 0.09 * bounceScale);
@@ -1028,41 +1395,227 @@ function animate() {
   const rvy = (ry - prevRootY) / Math.max(dt, 0.008);
   prevRootX = rx; prevRootY = ry;
 
-  // Compute Action/Mood baseline poses
+  // Compute Action/Mood baseline poses (including true 2-joint elbow/wrist & 2-bone walk knee/ankle!)
   let hopY = 0;
   let armLBaseRot = Math.sin(t * 2.15) * 0.06;
   let armRBaseRot = -Math.sin(t * 2.15) * 0.06;
+  let elbowLTarget = 0.06 + Math.sin(t * 2.15) * 0.04;
+  let elbowRTarget = 0.06 - Math.sin(t * 2.15) * 0.04;
+  let wristLTarget = Math.sin(t * 2.15 - 0.5) * 0.05;
+  let wristRTarget = -Math.sin(t * 2.15 - 0.5) * 0.05;
+  let useWaveArmL = false;
+  let useWaveArmR = false;
+  let waveHandLRot = 0.34;
+  let waveHandRRot = -0.34;
+  // Leg sprite mode: 'stand' | 'walk_step' | 'walk_lift' | 'hop_lift'
+  let legLMode = 'stand';
+  let legRMode = 'stand';
+  let legLOrder = 2;
+  let legROrder = 2;
   let legLRot = 0;
   let legRRot = 0;
+  let legLLift = 0;
+  let legRLift = 0;
+  let legLStrideX = 0;
+  let legRStrideX = 0;
+  let legLScale = 1.0;
+  let legRScale = 1.0;
+  let kneeLTarget = 0;
+  let kneeRTarget = 0;
+  let ankleLTarget = 0;
+  let ankleRTarget = 0;
   let modeTilt = 0;
+  let modeBodyX = 0;
   let modeBodyZ = Math.sin(t * 1.2) * 0.18;
+  let modeTurnYaw = 0;
+  let forceUngrounded = false;
 
   if (pickedUp) {
+    forceUngrounded = true;
     legLRot = -0.14 + Math.sin(t * 12.0) * 0.16;
     legRRot = 0.14 - Math.sin(t * 12.0) * 0.16;
+    kneeLTarget = 0.16 + Math.sin(t * 12.0) * 0.12;
+    kneeRTarget = 0.16 - Math.sin(t * 12.0) * 0.12;
     armLBaseRot = -0.32 + Math.sin(t * 10.5) * 0.22;
     armRBaseRot = 0.32 - Math.sin(t * 10.5) * 0.22;
+    elbowLTarget = 0.22 + Math.sin(t * 10.5 - 0.4) * 0.16;
+    elbowRTarget = 0.22 - Math.sin(t * 10.5 - 0.4) * 0.16;
+    wristLTarget = Math.sin(t * 10.5 - 0.9) * 0.22;
+    wristRTarget = -Math.sin(t * 10.5 - 0.9) * 0.22;
     modeBodyZ = THREE.MathUtils.clamp(-rvx * 0.55, -1.0, 1.0);
     modeTilt = THREE.MathUtils.clamp(-rvx * 0.08, -0.18, 0.18);
     tailL1.impulse((-rvx * 0.05 + rvy * 0.015) * bounceScale);
     tailR1.impulse((-rvx * 0.05 - rvy * 0.015) * bounceScale);
   } else if (activeMode === 'hop') {
     const ph = (t * 2.6) % 1.0;
-    hopY = Math.sin(ph * Math.PI) * 0.22 * bounceScale;
-    squishSpring.target = ph < 0.16 ? 0.25 * bounceScale : -0.13 * bounceScale * Math.sin(ph * Math.PI);
-    armLBaseRot = -0.22 - Math.sin(ph * Math.PI) * 0.72;
-    armRBaseRot = 0.22 + Math.sin(ph * Math.PI) * 0.72;
-    legLRot = -0.10 - Math.sin(ph * Math.PI) * 0.14;
-    legRRot = 0.10 + Math.sin(ph * Math.PI) * 0.14;
+    const air = Math.sin(ph * Math.PI);
+    hopY = air * 0.22 * bounceScale;
+    squishSpring.target = ph < 0.16 ? 0.25 * bounceScale : -0.13 * bounceScale * air;
+    useWaveArmL = air > 0.25;
+    useWaveArmR = air > 0.25;
+    if (useWaveArmL) {
+      armLBaseRot = -0.35 - air * 0.28;
+      armRBaseRot =  0.35 + air * 0.28;
+      waveHandLRot =  0.30 + air * 0.18;
+      waveHandRRot = -0.30 - air * 0.18;
+    } else {
+      armLBaseRot = -0.22 - air * 0.65;
+      armRBaseRot =  0.22 + air * 0.65;
+    }
+    // Mid-air adorable illustrated bent-knee lifted boots!
+    if (air > 0.35) {
+      legLMode = 'hop_lift';
+      legRMode = 'hop_lift';
+      legLRot =  0.14 + air * 0.08;
+      legRRot = -0.14 - air * 0.08;
+      legLStrideX =  10 * PX;
+      legRStrideX = -10 * PX;
+      legLLift = air * 0.035;
+      legRLift = air * 0.035;
+    } else {
+      legLRot = -0.06;
+      legRRot =  0.06;
+    }
     modeTilt = Math.sin(t * 2.6 * Math.PI) * 0.08;
     modeBodyZ = Math.sin(t * 2.6 * Math.PI) * 0.35;
   } else if (activeMode === 'wave') {
-    squishSpring.target = Math.sin(t * 3.8) * 0.038;
-    armRBaseRot = 1.12 + Math.sin(t * 8.5) * 0.28;
-    armLBaseRot = 0.08 + Math.sin(t * 2.4) * 0.06;
-    legRRot = Math.max(0, Math.sin(t * 4.2)) * 0.06;
-    modeTilt = 0.08 + Math.sin(t * 4.25) * 0.03;
-    modeBodyZ = -0.25 + Math.sin(t * 4.25) * 0.12;
+    // Dedicated Studio-Illustrated Waving Sleeve + Front-Facing Open Chibi Palm waving cleanly from the Wrist!
+    const wPhase = t * 6.8;
+    useWaveArmR = true;
+    squishSpring.target = Math.sin(wPhase * 0.5) * 0.052 * bounceScale;
+    // Bent purple sleeve lifts comfortably at shoulder & rocks smoothly with the wave!
+    armRBaseRot = 0.28 + Math.sin(wPhase) * 0.14;
+    // Cute front-facing open palm (thumb inward!) waves cheerfully side-to-side around wrist socket inside cuff!
+    waveHandRRot = -0.34 + Math.sin(wPhase - 0.45) * 0.38;
+    // Left resting arm balances gently in contrapposto!
+    armLBaseRot = -0.10 + Math.sin(wPhase * 0.5) * 0.07;
+    elbowLTarget = 0.14 + Math.sin(wPhase * 0.5 - 0.3) * 0.06;
+    wristLTarget = Math.sin(wPhase * 0.5 - 0.7) * 0.08;
+    // Coordinated welcoming contrapposto body lean + cheerful head tilt!
+    modeBodyX = -0.22 + Math.sin(wPhase * 0.5) * 0.11;
+    modeBodyZ = -0.24 + Math.sin(wPhase * 0.5) * 0.11;
+    modeTilt = 0.09 + Math.sin(wPhase * 0.5 - 0.25) * 0.04;
+  } else if (activeMode === 'walk') {
+    // True Studio-Illustrated 3/4 Chibi Walk Cycle!
+    // Uses dedicated Bent-Knee Lifted Boot (`walk_lift`) during swing + Heel-Strike Striding Boot (`walk_step`) during contact/push!
+    forceUngrounded = true;
+    const wPh = t * 5.0;
+    const sL = Math.sin(wPh);                // +1 = left leg forward, -1 = left leg back
+    const cL = Math.cos(wPh);                // >0 = left leg swinging & lifting forward!
+    const sR = -sL;
+    const cR = -cL;
+
+    // Double-frequency vertical chibi walk bob (high on passing lift, soft squash on heel-strike contact!)
+    const bob = Math.abs(cL);
+    hopY = bob * 0.048 * bounceScale;
+    squishSpring.target = (0.08 - bob * 0.14) * bounceScale;
+
+    // Select studio-illustrated Bent-Knee Lift vs Heel-Strike Stride sprite per leg!
+    legLMode = cL > 0.18 ? 'walk_lift' : 'walk_step';
+    legRMode = cR > 0.18 ? 'walk_lift' : 'walk_step';
+
+    // Crisp scissor-separated hip stride in 3/4 walking perspective (facing right -> positive rotation swings forward!)
+    legLRot = (legLMode === 'walk_lift') ? (0.04 + sL * 0.28) : (sL * 0.36);
+    legRRot = (legRMode === 'walk_lift') ? (0.04 + sR * 0.28) : (sR * 0.36);
+    legLLift = Math.max(0, cL) * 0.038;
+    legRLift = Math.max(0, cR) * 0.038;
+    // Crisp horizontal stride separation so front heel-strike boot & back push-off boot NEVER tangle!
+    legLStrideX = 24 * PX + sL * 0.034;
+    legRStrideX = -20 * PX + sR * 0.034;
+    legLScale = 1.02;
+    legRScale = 0.94;
+    legLOrder = 2;
+    legROrder = 1;
+
+    // Opposite Arm Counter-Swing (Near left arm swings opposite near left leg!)
+    armLBaseRot = -0.10 - sL * 0.42;
+    armRBaseRot =  0.10 - sR * 0.38;
+    elbowLTarget = 0.26 + Math.max(0, -sL) * 0.34;
+    elbowRTarget = 0.26 + Math.max(0, -sR) * 0.34;
+    wristLTarget = -sL * 0.18;
+    wristRTarget = -sR * 0.18;
+
+    // Cohesive 3/4 Right-Facing Walking Posture + cheerful forward lean + rhythmic head bob!
+    modeTurnYaw = 0.56 + sL * 0.08;
+    modeBodyX = 0.20 + sL * 0.14;
+    modeBodyZ = 0.14 + sL * 0.12;
+    modeTilt = -0.05 - sL * 0.055;
+  } else if (activeMode === 'turn') {
+    // True Volumetric 2.5D Chibi Showcase Turn (smooth ease-in-out 3/4 Left <-> Front <-> 3/4 Right!)
+    const rawS = Math.sin(t * 1.65);
+    // Smooth dwell near 3/4 Left and 3/4 Right so every turn angle reads crisply!
+    const easedYaw = Math.sign(rawS) * Math.pow(Math.abs(rawS), 0.78);
+    modeTurnYaw = easedYaw;
+    modeBodyX = easedYaw * 0.32;
+    modeBodyZ = easedYaw * 0.22;
+    modeTilt = -easedYaw * 0.08;
+    // Gentle weight-shifting pivot bounce as she turns!
+    squishSpring.target = (Math.cos(t * 3.3) * 0.045) * bounceScale;
+    // Subtle graceful arm balance following the body turn!
+    armLBaseRot = -0.06 + easedYaw * 0.20;
+    armRBaseRot = 0.06 + easedYaw * 0.20;
+    elbowLTarget = 0.14 + Math.max(0, easedYaw) * 0.24;
+    elbowRTarget = 0.14 + Math.max(0, -easedYaw) * 0.24;
+    wristLTarget = easedYaw * 0.14;
+    wristRTarget = easedYaw * 0.14;
+    // Subtle pivot-step foot shift so hips & boots turn cohesively!
+    const nearL = Math.max(0, easedYaw);
+    const nearR = Math.max(0, -easedYaw);
+    legLLift = Math.abs(Math.cos(t * 1.65)) * 0.012 * (easedYaw > 0 ? 1 : 0);
+    legRLift = Math.abs(Math.cos(t * 1.65)) * 0.012 * (easedYaw < 0 ? 1 : 0);
+    legLScale = 1.0 + nearL * 0.035 - nearR * 0.035;
+    legRScale = 1.0 + nearR * 0.035 - nearL * 0.035;
+  } else if (activeMode === 'dance') {
+    // Upbeat Idol Chibi Dance: BOTH dedicated front-facing open palms cheer & wave in upbeat rhythm!
+    forceUngrounded = true;
+    useWaveArmL = true;
+    useWaveArmR = true;
+    const dPh = t * 5.8;
+    const sD = Math.sin(dPh);
+    const beat = Math.abs(Math.sin(dPh));
+    hopY = beat * 0.068 * bounceScale;
+    squishSpring.target = (0.11 - beat * 0.18) * bounceScale;
+    // Alternating upbeat dual-arm idol cheer pumps + open-palm wrist pops!
+    armLBaseRot = -0.26 - sD * 0.24;
+    armRBaseRot =  0.26 - sD * 0.24;
+    waveHandLRot =  0.32 + Math.sin(dPh - 0.4) * 0.34;
+    waveHandRRot = -0.32 + Math.sin(dPh - 0.4) * 0.34;
+    // Cute alternating heel-step knee bends!
+    legLLift = Math.max(0, sD) * 0.036;
+    legRLift = Math.max(0, -sD) * 0.036;
+    kneeLTarget = Math.max(0, sD) * 0.26;
+    kneeRTarget = Math.max(0, -sD) * 0.26;
+    legLRot = -Math.max(0, sD) * 0.14;
+    legRRot =  Math.max(0, -sD) * 0.14;
+    modeBodyX = sD * 0.38;
+    modeBodyZ = sD * 0.30;
+    modeTurnYaw = sD * 0.28;
+    modeTilt = -sD * 0.13;
+  } else if (activeMode === 'shy') {
+    // Bashful Chibi Shy Fidget: arms tucked close with inward bent elbows, timid sway, pigeon-toed stance!
+    const shPh = t * 2.8;
+    squishSpring.target = Math.sin(shPh) * 0.035 * bounceScale;
+    armLBaseRot = 0.16 + Math.sin(shPh) * 0.06;
+    armRBaseRot = -0.16 - Math.sin(shPh) * 0.06;
+    elbowLTarget = 0.36 + Math.sin(shPh * 2.0) * 0.08;
+    elbowRTarget = 0.36 - Math.sin(shPh * 2.0) * 0.08;
+    wristLTarget = 0.15 + Math.sin(shPh * 2.0 - 0.5) * 0.10;
+    wristRTarget = 0.15 - Math.sin(shPh * 2.0 - 0.5) * 0.10;
+    modeBodyX = Math.sin(shPh) * 0.16;
+    modeBodyZ = Math.sin(shPh) * 0.14;
+    modeTurnYaw = Math.sin(shPh * 0.5) * 0.18;
+    modeTilt = 0.08 + Math.sin(shPh) * 0.04;
+  } else if (activeMode === 'doze') {
+    // Cozy Sleepy Doze: slow dreamy breathing, gentle drooping nod then tiny cute wake-up bob!
+    const zPh = (t * 0.55) % 1.0;
+    const nod = zPh < 0.78 ? Math.pow(zPh / 0.78, 1.8) : Math.pow(1.0 - (zPh - 0.78) / 0.22, 2.0);
+    squishSpring.target = (0.04 + nod * 0.09 + Math.sin(t * 1.4) * 0.03) * bounceScale;
+    armLBaseRot = 0.08;
+    armRBaseRot = -0.08;
+    elbowLTarget = 0.06;
+    elbowRTarget = 0.06;
+    modeBodyZ = nod * 0.14 + Math.sin(t * 0.9) * 0.08;
+    modeTilt = 0.06 + nod * 0.11;
   } else {
     squishSpring.target = Math.sin(t * 2.4) * 0.036 * bounceScale;
     modeTilt = Math.sin(t * 1.2) * 0.025;
@@ -1080,16 +1633,17 @@ function animate() {
   const hSq = headSquishSpring.step(dt);
   const breath = Math.sin(t * 2.4);
 
-  bodyBendSpring.target = bodySmooth.x * parallaxScale;
+  const turnYaw = THREE.MathUtils.clamp(manualTurnYaw + modeTurnYaw, -1.05, 1.05);
+  bodyBendSpring.target = bodySmooth.x * parallaxScale + modeBodyX;
   const bodyX = THREE.MathUtils.clamp(bodyBendSpring.step(dt), -1.35, 1.35);
   const bodyY = THREE.MathUtils.clamp(bodySmooth.y * parallaxScale, -1.2, 1.2);
   const bodyZ = THREE.MathUtils.clamp(bodyX * 0.65 + modeBodyZ, -1.35, 1.35);
 
-  const angleX = THREE.MathUtils.clamp(headSmooth.x * parallaxScale, -1.35, 1.35);
+  const angleX = THREE.MathUtils.clamp(headSmooth.x * parallaxScale + turnYaw * 0.96, -1.30, 1.30);
   const angleY = THREE.MathUtils.clamp(headSmooth.y * parallaxScale, -1.2, 1.2);
 
   // Coordinated Spine -> Neck -> Head Z-roll (leaning right gently rolls torso & head right!)
-  headTiltSpring.target = -angleX * 0.105 + modeTilt;
+  headTiltSpring.target = -angleX * 0.095 + modeTilt;
   const headZ = headTiltSpring.step(dt);
 
   const bangsSway = bangsSpring.step(dt);
@@ -1098,8 +1652,8 @@ function animate() {
   const ah = ahogeSpring.step(dt);
 
   // 2-Stage Cascaded Twin-Tail Pendulums (Stage 1 drives Stage 2!)
-  tailL1.target = -bodyX * 0.12;
-  tailR1.target = -bodyX * 0.12;
+  tailL1.target = -bodyX * 0.12 - turnYaw * 0.18;
+  tailR1.target = -bodyX * 0.12 - turnYaw * 0.18;
   const tL1 = tailL1.step(dt);
   const tR1 = tailR1.step(dt);
   tailL2.target = tL1 * 1.25;
@@ -1113,44 +1667,87 @@ function animate() {
   // 1. Grounded Squash & Stretch
   groundPivot.scale.set(1.0 + sq * 0.085, 1.0 - sq * 0.075, 1.0);
 
-  // 2. Contrapposto Hips + Foot-Pinned Grounded Legs!
-  const grounded = (!pickedUp && hopY < 0.015) ? 1.0 : 0.0;
-  const hipShiftX = bodyX * 0.044 * grounded;
+  // 2. Contrapposto Hips + Foot-Pinned Grounded / 2-Bone Walk Legs!
+  const grounded = (!forceUngrounded && !pickedUp && hopY < 0.015) ? 1.0 : 0.0;
+  const hipShiftX = bodyX * 0.044 * (grounded > 0.5 ? 1.0 : 0.45);
   const hipShiftY = (-Math.abs(bodyX) * 0.015 + bodyY * 0.016) * grounded;
   hipsBone.position.set(hipShiftX, HIPS_BASE_Y + hipShiftY, 0);
-  // Subtle hip sway tilt
-  hipsBone.rotation.z = -bodyX * 0.032 * grounded;
-
-  legWarpUniforms.uHipShiftX.value = hipShiftX;
-  legWarpUniforms.uHipShiftY.value = hipShiftY;
-  legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * Math.min(1, dt * 16.0);
+  hipsBone.rotation.z = -bodyX * 0.036;
 
   const lLerp = Math.min(1, dt * 14.0);
-  legLBone.rotation.z += (legLRot - legLBone.rotation.z) * lLerp;
-  legRBone.rotation.z += (legRRot - legRBone.rotation.z) * lLerp;
+  const jLerp = debugTimeOverride !== null ? 1.0 : lLerp;
+  legWarpUniforms.uHipShiftX.value = hipShiftX;
+  legWarpUniforms.uHipShiftY.value = hipShiftY;
+  legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * (debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 16.0));
 
-  // 3. Curved Spine C-Bend Hoodie Torso & Collar Warp Deformer!
+  // Swap cleanly between Grounded Standing Legs & Studio-Illustrated Walk / Hop Legs!
+  meshLegL.visible = legLMode === 'stand';
+  walkLegL.stepMesh.visible = legLMode === 'walk_step';
+  walkLegL.liftMesh.visible = legLMode === 'walk_lift';
+  walkLegL.hopLiftMesh.visible = legLMode === 'hop_lift';
+  walkLegL.stepMesh.renderOrder = legLOrder;
+  walkLegL.liftMesh.renderOrder = legLOrder;
+
+  meshLegR.visible = legRMode === 'stand';
+  walkLegR.stepMesh.visible = legRMode === 'walk_step';
+  walkLegR.liftMesh.visible = legRMode === 'walk_lift';
+  walkLegR.hopLiftMesh.visible = legRMode === 'hop_lift';
+  walkLegR.stepMesh.renderOrder = legROrder;
+  walkLegR.liftMesh.renderOrder = legROrder;
+
+  // Legs foreshorten subtly on far side & widen cleanly on near side during 2.5D Turning!
+  const turnStanceX = activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
+  legLBone.position.set(LEG_L_BASE.x + legLStrideX + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + legLLift, 0);
+  legRBone.position.set(LEG_R_BASE.x + legRStrideX + turnStanceX * (turnYaw < 0 ? 0.5 : 1.1), LEG_R_BASE.y + legRLift, 0);
+  legLBone.scale.set(legLScale, legLScale, 1);
+  legRBone.scale.set(legRScale, legRScale, 1);
+  matLegL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14;
+  matLegR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14;
+  legLBone.rotation.z += (legLRot - legLBone.rotation.z) * jLerp;
+  legRBone.rotation.z += (legRRot - legRBone.rotation.z) * jLerp;
+  matLegL.uniforms.uKneeBend.value += (kneeLTarget - matLegL.uniforms.uKneeBend.value) * jLerp;
+  matLegR.uniforms.uKneeBend.value += (kneeRTarget - matLegR.uniforms.uKneeBend.value) * jLerp;
+  matLegL.uniforms.uAnklePitch.value += (ankleLTarget - matLegL.uniforms.uAnklePitch.value) * jLerp;
+  matLegR.uniforms.uAnklePitch.value += (ankleRTarget - matLegR.uniforms.uAnklePitch.value) * jLerp;
+
+  // 3. Curved Spine C-Bend + Cylindrical 2.5D Yaw Hoodie Torso & Collar Warp Deformer!
   torsoWarpUniforms.uBodyX.value = bodyX;
   torsoWarpUniforms.uBodyY.value = bodyY;
   torsoWarpUniforms.uBodyZ.value = bodyZ;
+  torsoWarpUniforms.uTurnYaw.value = turnYaw;
   torsoWarpUniforms.uBreath.value = breath;
   // Gentle whole-torso rotation adds to the curved C-bend for natural full-body lean!
   torsoBone.rotation.z = -bodyX * 0.068 - modeBodyZ * 0.04;
 
-  // 4. Analytically Locked Shoulder Sockets + Counter-Shrugging Pendulum Sleeves!
-  const shLOff = evalTorsoWarpOffset(ARM_L_BASE.x, 0.14, 0.72, bodyX, bodyY, bodyZ, breath);
-  const shROff = evalTorsoWarpOffset(ARM_R_BASE.x, 0.86, 0.72, bodyX, bodyY, bodyZ, breath);
-  armLBone.position.set(ARM_L_BASE.x + shLOff.dx, ARM_L_BASE.y + shLOff.dy, 0);
-  armRBone.position.set(ARM_R_BASE.x + shROff.dx, ARM_R_BASE.y + shROff.dy, 0);
+  // 4. Analytically Locked Shoulder Sockets + Counter-Shrugging Pendulum Sleeves + 2.5D Turn Foreshortening!
+  const shLOff = evalTorsoWarpOffset(ARM_L_BASE.x, 0.14, 0.72, bodyX, bodyY, bodyZ, turnYaw, breath);
+  const shROff = evalTorsoWarpOffset(ARM_R_BASE.x, 0.86, 0.72, bodyX, bodyY, bodyZ, turnYaw, breath);
+  // Near shoulder glides subtly forward along turned torso; far shoulder tucks neatly behind!
+  armLBone.position.set(ARM_L_BASE.x + shLOff.dx + turnYaw * 0.018, ARM_L_BASE.y + shLOff.dy, 0);
+  armRBone.position.set(ARM_R_BASE.x + shROff.dx + turnYaw * 0.018, ARM_R_BASE.y + shROff.dy, 0);
+  matArmL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.18;
+  matArmR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.18;
 
-  // Arms follow body lean with natural weight + delayed pendulum inertia!
+  // Swap cleanly between resting sleeves and studio-illustrated bent waving sleeves + open palms!
+  meshArmL.visible = !useWaveArmL;
+  waveArmL.grp.visible = useWaveArmL;
+  meshArmR.visible = !useWaveArmR;
+  waveArmR.grp.visible = useWaveArmR;
+
+  // Arms follow body lean with natural weight + delayed pendulum inertia + smooth wrist waves!
   const armLTarget = armLBaseRot + bodyX * 0.13 + armLSway * 0.35;
   const armRTarget = armRBaseRot + bodyX * 0.13 + armRSway * 0.35;
-  armLBone.rotation.z += (armLTarget - armLBone.rotation.z) * lLerp;
-  armRBone.rotation.z += (armRTarget - armRBone.rotation.z) * lLerp;
+  armLBone.rotation.z += (armLTarget - armLBone.rotation.z) * jLerp;
+  armRBone.rotation.z += (armRTarget - armRBone.rotation.z) * jLerp;
+  waveArmL.handBone.rotation.z += (waveHandLRot - waveArmL.handBone.rotation.z) * jLerp;
+  waveArmR.handBone.rotation.z += (waveHandRRot - waveArmR.handBone.rotation.z) * jLerp;
+  matArmL.uniforms.uElbowBend.value += (elbowLTarget - matArmL.uniforms.uElbowBend.value) * jLerp;
+  matArmR.uniforms.uElbowBend.value += (elbowRTarget - matArmR.uniforms.uElbowBend.value) * jLerp;
+  matArmL.uniforms.uWristFlex.value += (wristLTarget - matArmL.uniforms.uWristFlex.value) * jLerp;
+  matArmR.uniforms.uWristFlex.value += (wristRTarget - matArmR.uniforms.uWristFlex.value) * jLerp;
 
   // 5. Analytically Locked 45%-Blended Neck Socket -> Head Bone!
-  const neckOff = evalTorsoWarpOffset(0.0, 0.50, 0.88, bodyX, bodyY, bodyZ, breath);
+  const neckOff = evalTorsoWarpOffset(0.0, 0.50, 0.88, bodyX, bodyY, bodyZ, turnYaw, breath);
   headBone.position.set(
     neckOff.dx + angleX * 0.022,
     HEAD_BASE_Y + neckOff.dy + angleY * 0.018,
@@ -1164,7 +1761,8 @@ function animate() {
   headWarpUniforms.uAngleY.value = angleY;
   headWarpUniforms.uBangsSway.value = bangsSway;
   headWarpUniforms.uTime.value = t;
-  headWarpUniforms.uBlush.value += (blushTarget - headWarpUniforms.uBlush.value) * Math.min(1, dt * 5.5);
+  const effBlushTarget = extraBlushEnabled ? Math.max(blushTarget, 0.85) : blushTarget;
+  headWarpUniforms.uBlush.value += (effBlushTarget - headWarpUniforms.uBlush.value) * Math.min(1, dt * 5.5);
 
   // 7. True Live2D Multi-Depth Facial Feature Parallax + Far-Eye Horizontal Foreshortening!
   const eyeParX = angleX * 0.032;
@@ -1178,28 +1776,36 @@ function animate() {
   eyeLGroup.scale.set(eyeLScaleX, 1.0, 1.0);
   eyeRGroup.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  // Eyebrows shift slightly prouder than eyes & react to expressions + Look-Up/Down!
+  // Smooth all 10 Expression channels (Eyes, Starry overlay, Brows height + tilt, Pupil scale, 6 Mouths!)
   const cfg = EXPR_CFG[targetExpr];
-  const eLerp = Math.min(1, dt * 15.0);
+  const eLerp = debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 15.0);
   exprState.openL += (cfg.openL - exprState.openL) * eLerp;
   exprState.openR += (cfg.openR - exprState.openR) * eLerp;
   exprState.happy += (cfg.happy - exprState.happy) * eLerp;
+  exprState.star += (cfg.star - exprState.star) * eLerp;
   exprState.browLift += (cfg.browLift - exprState.browLift) * eLerp;
+  exprState.browTiltL += (cfg.browTiltL - exprState.browTiltL) * eLerp;
+  exprState.browTiltR += (cfg.browTiltR - exprState.browTiltR) * eLerp;
+  exprState.pupil += (cfg.pupil - exprState.pupil) * eLerp;
 
   const browParX = angleX * 0.034;
-  const browParY = angleY * 0.028 + exprState.browLift * 0.014;
+  const browParY = angleY * 0.028 + exprState.browLift * 0.016;
   const winkDipL = (1.0 - exprState.openL) * (1.0 - exprState.happy) * -0.008;
   const winkDipR = (1.0 - exprState.openR) * (1.0 - exprState.happy) * -0.008;
   browLGroup.position.set(fpBrowL.x + browParX, fpBrowL.y + browParY + winkDipL, 0);
   browRGroup.position.set(fpBrowR.x + browParX, fpBrowR.y + browParY + winkDipR, 0);
+  browLGroup.rotation.z = exprState.browTiltL;
+  browRGroup.rotation.z = exprState.browTiltR;
   browLGroup.scale.set(eyeLScaleX, 1.0, 1.0);
   browRGroup.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  // Mouth shifts proudest (+0.72x) & crossfades cleanly between Smile and Happy Open D-Mouth!
+  // Mouth shifts proudest (+0.72x) & crossfades cleanly across all 6 skin-free mouths!
   mouthGroup.position.set(fpMouth.x + angleX * 0.038, fpMouth.y + angleY * 0.022, 0);
   mouthGroup.scale.set(1.0 - Math.abs(angleX) * 0.05, 1.0 + breath * 0.025, 1.0);
-  matMouthSmile.uniforms.uOpacity.value = 1.0 - exprState.happy;
-  matMouthHappy.uniforms.uOpacity.value = exprState.happy;
+  Object.entries(mouthMats).forEach(([k, mat]) => {
+    const tgt = k === cfg.mouth ? 1.0 : 0.0;
+    mat.uniforms.uOpacity.value += (tgt - mat.uniforms.uOpacity.value) * eLerp;
+  });
 
   // Auto-Blink (only blinks eyes that are currently open!)
   if (revertTimer > 0) {
@@ -1209,35 +1815,51 @@ function animate() {
       blushTarget = 0.0;
     }
   }
-  if (blinkProgress < 0 && t >= nextBlinkAt) blinkProgress = 0;
+  if (autoBlinkEnabled && blinkProgress < 0 && t >= nextBlinkAt) blinkProgress = 0;
   if (blinkProgress >= 0) {
     blinkProgress += dt / 0.145;
     if (blinkProgress >= 1.0) {
       blinkProgress = -1;
       currentBlink = 0;
+      // Soft Live2D highlight sparkle bounce right as eyelids open!
+      eyeShineSpringY.impulse(0.14 * bounceScale);
       nextBlinkAt = t + (Math.random() < 0.22 ? 0.22 : 2.6 + Math.random() * 2.3);
     } else {
       currentBlink = Math.sin(blinkProgress * Math.PI);
     }
   }
+  const effectiveBlink = debugBlinkOverride !== null ? debugBlinkOverride : currentBlink;
 
-  // Push live iris gaze + blink + expression openness into both independent Eye Shaders!
-  const gx = THREE.MathUtils.clamp(eyeSmooth.x * 0.95, -1, 1);
-  const gy = THREE.MathUtils.clamp(eyeSmooth.y * 0.85, -1, 1);
+  // Step Live2D Eye-Shine Jiggle Springs + Expression/Breathing Pupil Dilation!
+  const shJigX = THREE.MathUtils.clamp(eyeShineSpringX.step(dt), -0.025, 0.025);
+  const shJigY = THREE.MathUtils.clamp(eyeShineSpringY.step(dt), -0.025, 0.025);
+  const pupilScale = exprState.pupil + Math.sin(t * 2.4) * 0.02 + headWarpUniforms.uBlush.value * 0.05;
+
+  // Push live iris gaze + 1.16x pupil + jiggling pure-white shine + Starry overlay + top-down eyelid curtain!
+  const gx = THREE.MathUtils.clamp(eyeSmooth.x * 0.95 + turnYaw * 0.45, -1, 1);
+  const gy = THREE.MathUtils.clamp(eyeSmooth.y * 0.85 + (activeMode === 'shy' ? -0.35 : 0.0), -1, 1);
   matEyeL.uniforms.uGaze.value.set(gx, gy);
   matEyeR.uniforms.uGaze.value.set(gx, gy);
-  matEyeL.uniforms.uOpenness.value = Math.max(0.0, exprState.openL * (1.0 - currentBlink));
-  matEyeR.uniforms.uOpenness.value = Math.max(0.0, exprState.openR * (1.0 - currentBlink));
+  matEyeL.uniforms.uShineJiggle.value.set(shJigX, shJigY);
+  matEyeR.uniforms.uShineJiggle.value.set(shJigX, shJigY);
+  matEyeL.uniforms.uPupilScale.value = pupilScale;
+  matEyeR.uniforms.uPupilScale.value = pupilScale;
+  matEyeL.uniforms.uOpenness.value = Math.max(0.0, exprState.openL * manualEyeOpen * (1.0 - effectiveBlink));
+  matEyeR.uniforms.uOpenness.value = Math.max(0.0, exprState.openR * manualEyeOpen * (1.0 - effectiveBlink));
   matEyeL.uniforms.uHappyMix.value = exprState.happy;
   matEyeR.uniforms.uHappyMix.value = exprState.happy;
+  matEyeL.uniforms.uStarMix.value = exprState.star;
+  matEyeR.uniforms.uStarMix.value = exprState.star;
 
   // 8. Crown Ahoge & 2-Stage Cascaded Twin-Tails!
   ahogeBone.position.set(-2 * PX + angleX * 0.016, 230 * PX + angleY * 0.010, 0);
   ahogeBone.rotation.z = ah * 0.30 + Math.sin(t * 3.1) * 0.05;
 
-  // Twin-tail roots shift subtly in opposite X parallax behind the head!
-  tailLBone.position.set(-102 * PX - angleX * 0.016, 194 * PX - angleY * 0.010, 0);
-  tailRBone.position.set(102 * PX - angleX * 0.016, 194 * PX - angleY * 0.010, 0);
+  // Twin-tail roots shift in opposite X parallax & foreshorten subtly on far side during 2.5D turns!
+  tailLBone.position.set(-102 * PX - angleX * 0.020, 194 * PX - angleY * 0.010, 0);
+  tailRBone.position.set(102 * PX - angleX * 0.020, 194 * PX - angleY * 0.010, 0);
+  tailLBone.scale.set(1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14, 1.0, 1.0);
+  tailRBone.scale.set(1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14, 1.0, 1.0);
   tailLBone.rotation.z = -headZ * 0.28 + tL1 * 0.26;
   tailRBone.rotation.z = -headZ * 0.28 + tR1 * 0.26;
 

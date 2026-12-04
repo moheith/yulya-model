@@ -1,0 +1,20 @@
+{
+  "sleeve_w": 525,
+  "sleeve_h": 494,
+  "sleeve_aspect": 0.940952380952381,
+  "hand_w": 372,
+  "hand_h": 407,
+  "hand_aspect": 1.0940860215053763,
+  "shoulder_piv_r": [
+    0.2,
+    0.24
+  ],
+  "cuff_socket_r": [
+    0.86,
+    0.35
+  ],
+  "hand_wrist_piv_r": [
+    0.5,
+    0.84
+  ]
+}

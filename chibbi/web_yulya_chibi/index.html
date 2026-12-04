@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chibi Yulya (Unit 7) — Live 2.5D Interactive Showcase</title>
+  <title>Chibi Yulya (Unit 7) — Live2D Full-Body Interactive Showcase</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%237b52e8'/><text x='16' y='21' font-size='14' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>7</text></svg>" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
@@ -11,55 +11,105 @@
   <canvas id="stage"></canvas>
 
   <header class="title-block">
-    <div class="code-line">UNIT 7 / LIVE2D FULL-BODY CHIBI v4</div>
+    <div class="code-line">UNIT 7 / LIVE2D FULL-BODY CHIBI</div>
     <h1>Chibi Yulya</h1>
     <div id="gpu-stats" class="meta-line">Initializing Live2D full-body rig...</div>
   </header>
 
-  <aside class="inspector" aria-label="Chibi controls">
+  <aside class="inspector" aria-label="Chibi full rig controls">
     <section class="group">
-      <div class="group-label">Action &amp; Mood</div>
+      <div class="group-label">Actions &amp; Motions</div>
       <div class="seg-row cols-2">
         <button class="seg active" data-mode="idle">Idle Bounce</button>
-        <button class="seg" data-mode="hop">Happy Hop</button>
         <button class="seg" data-mode="wave">Wave + Wink</button>
-        <button id="btn-headpat" class="seg">Headpat</button>
+        <button class="seg" data-mode="walk">Walk Cycle</button>
+        <button class="seg" data-mode="turn">2.5D Turn</button>
+        <button class="seg" data-mode="hop">Happy Hop</button>
+        <button class="seg" data-mode="dance">Cute Dance</button>
+        <button class="seg" data-mode="shy">Shy Fidget</button>
+        <button class="seg" data-mode="doze">Sleepy Doze</button>
       </div>
     </section>
 
     <section class="group">
-      <div class="group-label">Expressions</div>
+      <div class="group-label">Interactive Triggers</div>
+      <div class="seg-row cols-2">
+        <button id="btn-headpat" class="seg">Headpat</button>
+        <button id="btn-blink" class="seg">Blink Now</button>
+        <button id="btn-pickup" class="seg">Pick Up</button>
+        <button id="btn-sparkles" class="seg">Sparkle Hop</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Expressions (10)</div>
       <div class="seg-row cols-2">
         <button class="seg active" data-expr="relaxed">Relaxed</button>
+        <button class="seg" data-expr="happy">Happy</button>
         <button class="seg" data-expr="wink_l">Wink L</button>
         <button class="seg" data-expr="wink_r">Wink R</button>
-        <button class="seg" data-expr="happy">Happy</button>
+        <button class="seg" data-expr="starry">Starry</button>
+        <button class="seg" data-expr="surprised">Surprised</button>
+        <button class="seg" data-expr="pouty">Pouty</button>
+        <button class="seg" data-expr="shy">Shy</button>
+        <button class="seg" data-expr="smug">Smug :3</button>
+        <button class="seg" data-expr="sleepy">Sleepy</button>
       </div>
     </section>
 
     <section class="group">
-      <div class="group-label">Framing</div>
-      <div class="seg-row cols-2">
-        <button class="seg active" data-cam="full">Full Chibi</button>
-        <button class="seg" data-cam="close">Face Close-Up</button>
+      <div class="group-label">Camera Framing</div>
+      <div class="seg-row cols-3">
+        <button class="seg active" data-cam="full">Full</button>
+        <button class="seg" data-cam="close">Face</button>
+        <button class="seg" data-cam="eyes">Eyes</button>
       </div>
     </section>
 
     <section class="group">
-      <div class="slider-header">
-        <span class="group-label">Spring Bounciness</span>
-        <span id="bounce-val" class="num-val">100%</span>
+      <div class="group-label">Live Toggles</div>
+      <div class="seg-row cols-3">
+        <button id="tog-mouse" class="seg active">Mouse</button>
+        <button id="tog-blink" class="seg active">Auto-Blink</button>
+        <button id="tog-blush" class="seg">Blush</button>
       </div>
-      <input id="bounce-slider" type="range" min="40" max="160" value="100" step="5" />
     </section>
 
-    <section class="group">
-      <div class="slider-header">
-        <span class="group-label">2.5D Parallax Depth</span>
-        <span id="depth-val" class="num-val">100%</span>
+    <section class="group sliders-group">
+      <div class="slider-item">
+        <div class="slider-header">
+          <span class="group-label">2.5D Turn Angle</span>
+          <span id="turn-val" class="num-val">0°</span>
+        </div>
+        <input id="turn-slider" type="range" min="-100" max="100" value="0" step="2" />
       </div>
-      <input id="depth-slider" type="range" min="0" max="150" value="100" step="5" />
+
+      <div class="slider-item">
+        <div class="slider-header">
+          <span class="group-label">Eye Openness</span>
+          <span id="eyeopen-val" class="num-val">100%</span>
+        </div>
+        <input id="eyeopen-slider" type="range" min="0" max="100" value="100" step="2" />
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-header">
+          <span class="group-label">Spring Bounciness</span>
+          <span id="bounce-val" class="num-val">100%</span>
+        </div>
+        <input id="bounce-slider" type="range" min="40" max="160" value="100" step="5" />
+      </div>
+
+      <div class="slider-item">
+        <div class="slider-header">
+          <span class="group-label">2.5D Parallax Depth</span>
+          <span id="depth-val" class="num-val">100%</span>
+        </div>
+        <input id="depth-slider" type="range" min="0" max="150" value="100" step="5" />
+      </div>
     </section>
+
+    <button id="btn-reset" class="seg reset-btn">Reset All Defaults</button>
   </aside>
 
   <footer class="hint-bar">
