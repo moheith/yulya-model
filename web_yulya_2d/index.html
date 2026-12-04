@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yulya (Unit 7) — Live 2.5D Illustration Showcase</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%236246d8'/><text x='16' y='21' font-size='14' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>Y</text></svg>" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <header class="title-block">
+    <div class="code-line">UNIT 7 / LIVE 2.5D ILLUSTRATION</div>
+    <h1>Yulya</h1>
+    <div id="gpu-stats" class="meta-line">Loading 2K layers...</div>
+  </header>
+
+  <aside class="inspector" aria-label="Character controls">
+    <section class="group">
+      <div class="group-label">Framing</div>
+      <div class="seg-row cols-3">
+        <button class="seg active" data-cam="bust">Lobby Bust</button>
+        <button class="seg" data-cam="full">Full Body</button>
+        <button class="seg" data-cam="face">Face Macro</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Outerwear</div>
+      <div class="seg-row cols-2">
+        <button id="btn-jacket-on" class="seg active">Jacket ON</button>
+        <button id="btn-jacket-off" class="seg">Jacket OFF</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Expressions (2K Hand-Drawn)</div>
+      <div class="seg-row cols-2">
+        <button class="seg active" data-expr="relaxed">Relaxed</button>
+        <button class="seg" data-expr="neutral">Neutral</button>
+        <button class="seg" data-expr="wink_l">Wink L</button>
+        <button class="seg" data-expr="wink_r">Wink R</button>
+        <button class="seg" data-expr="happy">Happy</button>
+        <button class="seg" data-expr="surprised">Surprised</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Live Motion &amp; Reactions</div>
+      <div class="seg-row cols-2">
+        <button id="btn-headpat" class="seg">Headpat</button>
+        <button id="btn-breeze" class="seg">Breeze Gust</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="slider-header">
+        <span class="group-label">Studio Rim Light</span>
+        <span id="light-val" class="num-val">35°</span>
+      </div>
+      <input id="light-slider" type="range" min="0" max="360" value="35" step="1" />
+    </section>
+
+    <section class="group">
+      <div class="slider-header">
+        <span class="group-label">2.5D Parallax Depth</span>
+        <span id="depth-val" class="num-val">100%</span>
+      </div>
+      <input id="depth-slider" type="range" min="0" max="150" value="100" step="5" />
+    </section>
+  </aside>
+
+  <footer class="hint-bar">
+    Move cursor for eye tracking &amp; 2.5D parallax &nbsp;|&nbsp; Click head for headpat or face to wink &nbsp;|&nbsp; Scroll to zoom
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
