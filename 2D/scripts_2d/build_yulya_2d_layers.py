@@ -28,10 +28,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(r"C:\Users\adith\OneDrive\Desktop\mayur\3D works\character")
-REFS = ROOT / "refs"
-OUT_ASSETS = Path(r"C:\Users\adith\AppData\Local\yulya_build\web_yulya_2d\public\assets")
+REFS = ROOT / "references" / "refs"
+OUT_ASSETS = ROOT / "2D" / "web_yulya_2d" / "public" / "assets"
 OUT_ASSETS.mkdir(parents=True, exist_ok=True)
-QA_DIR = ROOT / "qa_renders"
+QA_DIR = ROOT / "2D" / "qa_renders"
 QA_DIR.mkdir(parents=True, exist_ok=True)
 
 # Face patch box on 1536x2048 canvas -> supersampled 512x512!

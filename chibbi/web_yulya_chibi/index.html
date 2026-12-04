@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chibi Yulya (Unit 7) — Live 2.5D Interactive Showcase</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%237b52e8'/><text x='16' y='21' font-size='14' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold'>7</text></svg>" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <header class="title-block">
+    <div class="code-line">UNIT 7 / LIVE 2.5D CHIBI</div>
+    <h1>Chibi Yulya</h1>
+    <div id="gpu-stats" class="meta-line">Initializing 7-layer chibi rig...</div>
+  </header>
+
+  <aside class="inspector" aria-label="Chibi controls">
+    <section class="group">
+      <div class="group-label">Action &amp; Mood</div>
+      <div class="seg-row cols-2">
+        <button class="seg active" data-mode="idle">Idle Bounce</button>
+        <button class="seg" data-mode="hop">Happy Hop</button>
+        <button class="seg" data-mode="wave">Wave + Wink</button>
+        <button id="btn-headpat" class="seg">Headpat</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Expressions</div>
+      <div class="seg-row cols-2">
+        <button class="seg active" data-expr="relaxed">Relaxed</button>
+        <button class="seg" data-expr="wink_l">Wink L</button>
+        <button class="seg" data-expr="wink_r">Wink R</button>
+        <button class="seg" data-expr="happy">Happy</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Framing</div>
+      <div class="seg-row cols-2">
+        <button class="seg active" data-cam="full">Full Chibi</button>
+        <button class="seg" data-cam="close">Face Close-Up</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="slider-header">
+        <span class="group-label">Spring Bounciness</span>
+        <span id="bounce-val" class="num-val">100%</span>
+      </div>
+      <input id="bounce-slider" type="range" min="40" max="160" value="100" step="5" />
+    </section>
+
+    <section class="group">
+      <div class="slider-header">
+        <span class="group-label">2.5D Parallax Depth</span>
+        <span id="depth-val" class="num-val">100%</span>
+      </div>
+      <input id="depth-slider" type="range" min="0" max="150" value="100" step="5" />
+    </section>
+  </aside>
+
+  <footer class="hint-bar">
+    Move mouse for chibi eye tracking &nbsp;|&nbsp; Click head for squishy headpat &nbsp;|&nbsp; Grab &amp; drag Yulya to pick her up!
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
