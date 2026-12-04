@@ -715,6 +715,86 @@ function makeCascadedTailMat(url, sideSign) {
   });
 }
 
+// 6b. Living 360° Turnaround Mesh Shader for 90° Side-Profile & 180° Back-View (`28x36` mesh):
+//     Keeps purple boots 100% grounded on floor (uv.y <= 0.14), adds living breathing,
+//     cascaded twin-tail wind/inertia sway, crown ahoge bounce, and subtle 2.5D body sway!
+//     modeFlag: 1.0 = Side Right (tail on left uv.x < 0.45), -1.0 = Side Left (tail on right uv.x > 0.55), 0.0 = Back (both tails!)
+function makeTurnViewWarpMat(url, modeFlag) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uTex: { value: loadTex(url) },
+      uMode: { value: modeFlag },
+      uTime: { value: 0 },
+      uBreath: { value: 0 },
+      uSwayL: { value: 0 },
+      uSwayR: { value: 0 },
+      uAhoge: { value: 0 },
+      uLeanX: { value: 0 },
+    },
+    vertexShader: `
+      uniform float uMode, uTime, uBreath, uSwayL, uSwayR, uAhoge, uLeanX;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+
+        // 1. Grounded upper-body breathing & gentle lean (boots below uv.y = 0.15 stay 100% planted!)
+        float bodyMask = smoothstep(0.14, 0.42, uv.y);
+        float upperMask = smoothstep(0.24, 0.82, uv.y);
+        pos.y += uBreath * 0.014 * bodyMask;
+        pos.x += uLeanX * 0.036 * upperMask * upperMask;
+
+        // 2. Living Twin-Tail Flow Physics (strictly isolated to outer twin-tail UV regions!)
+        float tailDist = clamp((0.76 - uv.y) / 0.62, 0.0, 1.0);
+        float tailBend = tailDist * tailDist;
+        float breezeL = sin(uTime * 2.2 - tailDist * 3.1 - 0.6) * 0.022;
+        float breezeR = sin(uTime * 2.2 - tailDist * 3.1 + 0.6) * 0.022;
+
+        if (uMode > 0.5) {
+          // Side Right (90°): giant twin-tail cascades down LEFT side (uv.x < 0.44)
+          float tailMask = smoothstep(0.47, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+          float dx = (uSwayL * 0.16 + breezeL) * tailBend * tailMask;
+          pos.x += dx;
+          pos.y -= abs(dx) * 0.14;
+        } else if (uMode < -0.5) {
+          // Side Left (-90°): giant twin-tail cascades down RIGHT side (uv.x > 0.56)
+          float tailMask = smoothstep(0.53, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+          float dx = (uSwayR * 0.16 + breezeR) * tailBend * tailMask;
+          pos.x += dx;
+          pos.y -= abs(dx) * 0.14;
+        } else {
+          // Back View (180°): BOTH giant twin-tails cascade outside shoulders (uv.x < 0.31 & uv.x > 0.69)
+          float maskL = smoothstep(0.35, 0.22, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+          float maskR = smoothstep(0.65, 0.78, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+          float dxL = (uSwayL * 0.15 + breezeL) * tailBend * maskL;
+          float dxR = (uSwayR * 0.15 + breezeR) * tailBend * maskR;
+          pos.x += dxL + dxR;
+          pos.y -= (abs(dxL) + abs(dxR)) * 0.14;
+        }
+
+        // 3. Crown Ahoge Bounce (uv.y > 0.88)
+        float ahMask = smoothstep(0.87, 0.96, uv.y);
+        pos.x += (uAhoge * 0.025 + sin(uTime * 3.1) * 0.008) * ahMask;
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uTex;
+      varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(uTex, vUv);
+        if (c.a < 0.01) discard;
+        gl_FragColor = c;
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 2. TRUE LIVE2D / SPINE 2D HIERARCHICAL BONE RIG + 13-LAYER DRAW ORDER STACK
 // ---------------------------------------------------------------------------
@@ -998,7 +1078,31 @@ meshTailR.renderOrder = 1;
 tailRBone.add(meshTailR);
 headBone.add(tailRBone);
 
-const hitTargets = [meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR];
+// 360° Living Turnaround Views (Side Right 90°, Side Left -90°, Back 180°) — matched 1:1 to Front standing height & floor boot line!
+const TURN_H = 1.715;
+const TURN_FLOOR_Y = -0.038;
+const matTurnSideR = makeTurnViewWarpMat('/rig_parts/turn_side_r.png', 1.0);
+const meshTurnSideR = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 0.6432, 1.0, 28, 36), matTurnSideR);
+meshTurnSideR.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnSideR.renderOrder = 6;
+meshTurnSideR.visible = false;
+groundPivot.add(meshTurnSideR);
+
+const matTurnSideL = makeTurnViewWarpMat('/rig_parts/turn_side_l.png', -1.0);
+const meshTurnSideL = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 1.0 - 0.6432, 1.0, 28, 36), matTurnSideL);
+meshTurnSideL.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnSideL.renderOrder = 6;
+meshTurnSideL.visible = false;
+groundPivot.add(meshTurnSideL);
+
+const matTurnBack = makeTurnViewWarpMat('/rig_parts/turn_back.png', 0.0);
+const meshTurnBack = new THREE.Mesh(makePivotedGeo(TURN_H * 0.8657, TURN_H, 0.4996, 1.0, 28, 36), matTurnBack);
+meshTurnBack.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnBack.renderOrder = 6;
+meshTurnBack.visible = false;
+groundPivot.add(meshTurnBack);
+
+const hitTargets = [meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR, meshTurnSideR, meshTurnSideL, meshTurnBack];
 
 // L12: Cute Floating Lavender Star Sparkles for Headpat / Hop / Wave
 const SPARK_N = 22;
@@ -1054,7 +1158,7 @@ let targetExpr = 'relaxed';
 let activeMode = 'idle';
 let bounceScale = 1.0;
 let parallaxScale = 1.0;
-let manualTurnYaw = 0.0;
+let manualTurnDeg = 0.0;
 let manualEyeOpen = 1.0;
 let mouseTrackEnabled = true;
 let autoBlinkEnabled = true;
@@ -1316,8 +1420,8 @@ depthSlider.addEventListener('input', (e) => {
 });
 turnSlider.addEventListener('input', (e) => {
   const v = parseFloat(e.target.value);
-  manualTurnYaw = v / 100.0;
-  turnValEl.textContent = `${Math.round(v * 0.45)}°`;
+  manualTurnDeg = v;
+  turnValEl.textContent = `${Math.round(v)}°`;
 });
 eyeOpenSlider.addEventListener('input', (e) => {
   const v = parseFloat(e.target.value);
@@ -1332,7 +1436,7 @@ document.getElementById('btn-reset').onclick = () => {
   mouseTrackEnabled = true; togMouse.classList.add('active');
   autoBlinkEnabled = true; togBlink.classList.add('active');
   extraBlushEnabled = false; togBlush.classList.remove('active');
-  manualTurnYaw = 0; turnSlider.value = '0'; turnValEl.textContent = '0°';
+  manualTurnDeg = 0; turnSlider.value = '0'; turnValEl.textContent = '0°';
   manualEyeOpen = 1; eyeOpenSlider.value = '100'; eyeOpenValEl.textContent = '100%';
   bounceScale = 1; bounceSlider.value = '100'; bounceValEl.textContent = '100%';
   parallaxScale = 1; depthSlider.value = '100'; depthValEl.textContent = '100%';
@@ -1354,10 +1458,15 @@ window.__chibiDebug = {
   triggerHeadpat,
   setBlinkOverride: (val) => { debugBlinkOverride = val; },
   setTimeOverride: (val) => { debugTimeOverride = val; },
+  setTurnDeg: (deg) => {
+    manualTurnDeg = THREE.MathUtils.clamp(deg, -180, 180);
+    turnSlider.value = String(Math.round(manualTurnDeg));
+    turnValEl.textContent = `${Math.round(manualTurnDeg)}°`;
+  },
   setTurnYaw: (v) => {
-    manualTurnYaw = THREE.MathUtils.clamp(v, -1, 1);
-    turnSlider.value = String(Math.round(manualTurnYaw * 100));
-    turnValEl.textContent = `${Math.round(manualTurnYaw * 45)}°`;
+    manualTurnDeg = THREE.MathUtils.clamp(v * 45, -180, 180);
+    turnSlider.value = String(Math.round(manualTurnDeg));
+    turnValEl.textContent = `${Math.round(manualTurnDeg)}°`;
   },
   setEyeZoom: () => {
     camState.tx = 0.0; camState.ty = 0.41; camState.tz = 1.26;
@@ -1498,6 +1607,7 @@ function animate() {
   let modeBodyX = 0;
   let modeBodyZ = Math.sin(t * 1.2) * 0.18;
   let modeTurnYaw = 0;
+  let modeTurnDeg = 0;
   let forceUngrounded = false;
 
   if (pickedUp) {
@@ -1611,30 +1721,14 @@ function animate() {
     modeBodyZ = 0.14 + sL * 0.12;
     modeTilt = -0.05 - sL * 0.055;
   } else if (activeMode === 'turn') {
-    // True Volumetric 2.5D Chibi Showcase Turn (smooth ease-in-out 3/4 Left <-> Front <-> 3/4 Right!)
-    const rawS = Math.sin(t * 1.65);
-    // Smooth dwell near 3/4 Left and 3/4 Right so every turn angle reads crisply!
-    const easedYaw = Math.sign(rawS) * Math.pow(Math.abs(rawS), 0.78);
-    modeTurnYaw = easedYaw;
-    modeBodyX = easedYaw * 0.32;
-    modeBodyZ = easedYaw * 0.22;
-    modeTilt = -easedYaw * 0.08;
-    // Gentle weight-shifting pivot bounce as she turns!
-    squishSpring.target = (Math.cos(t * 3.3) * 0.045) * bounceScale;
-    // Subtle graceful arm balance following the body turn!
-    armLBaseRot = -0.06 + easedYaw * 0.20;
-    armRBaseRot = 0.06 + easedYaw * 0.20;
-    elbowLTarget = 0.14 + Math.max(0, easedYaw) * 0.24;
-    elbowRTarget = 0.14 + Math.max(0, -easedYaw) * 0.24;
-    wristLTarget = easedYaw * 0.14;
-    wristRTarget = easedYaw * 0.14;
-    // Subtle pivot-step foot shift so hips & boots turn cohesively!
-    const nearL = Math.max(0, easedYaw);
-    const nearR = Math.max(0, -easedYaw);
-    legLLift = Math.abs(Math.cos(t * 1.65)) * 0.012 * (easedYaw > 0 ? 1 : 0);
-    legRLift = Math.abs(Math.cos(t * 1.65)) * 0.012 * (easedYaw < 0 ? 1 : 0);
-    legLScale = 1.0 + nearL * 0.035 - nearR * 0.035;
-    legRScale = 1.0 + nearR * 0.035 - nearL * 0.035;
+    // Full 360° Living Chibi Turntable Spin (0° Front -> 90° Side Right -> 180° Back -> -90° Side Left -> 0° Front!)
+    const rawDeg = ((t * 62.0) % 360.0);
+    modeTurnDeg = rawDeg > 180.0 ? rawDeg - 360.0 : rawDeg;
+    squishSpring.target = Math.sin(t * 3.6) * 0.04 * bounceScale;
+    // Update slider readout live during auto-spin so user sees exact current degree!
+    if (frameCount % 3 === 0) {
+      turnValEl.textContent = `${Math.round(modeTurnDeg)}°`;
+    }
   } else if (activeMode === 'dance') {
     // Upbeat Idol Chibi Dance: BOTH dedicated front-facing open palms cheer & wave in upbeat rhythm!
     forceUngrounded = true;
@@ -1703,8 +1797,62 @@ function animate() {
   const hSq = headSquishSpring.step(dt);
   const breath = Math.sin(t * 2.4);
 
-  const turnYaw = THREE.MathUtils.clamp(manualTurnYaw + modeTurnYaw, -1.05, 1.05);
-  bodyBendSpring.target = bodySmooth.x * parallaxScale + modeBodyX;
+  // Combine Manual 360° Turn Slider + Mode 360° Spin into normalized [-180..+180] degrees!
+  let totalTurnDeg = manualTurnDeg + modeTurnDeg;
+  while (totalTurnDeg > 180) totalTurnDeg -= 360;
+  while (totalTurnDeg < -180) totalTurnDeg += 360;
+  const absDeg = Math.abs(totalTurnDeg);
+
+  // Select active 360° viewpoint with crisp perspective-foreshortened handoffs (ZERO ghostly double-body bleed!):
+  //   Front 15-layer Live2D Rig : |deg| < 56°
+  //   Side Right (90°)          : +56° <= deg <= +130°
+  //   Side Left  (-90°)         : -130° <= deg <= -56°
+  //   Back View  (180°)         : |deg| > 130°
+  const showFront = absDeg < 56.0;
+  const showSideR = totalTurnDeg >= 56.0 && totalTurnDeg <= 130.0;
+  const showSideL = totalTurnDeg <= -56.0 && totalTurnDeg >= -130.0;
+  const showBack  = absDeg > 130.0;
+
+  hipsBone.visible = showFront;
+  meshTurnSideR.visible = showSideR;
+  meshTurnSideL.visible = showSideL;
+  meshTurnBack.visible = showBack;
+
+  // Front rig volumetric 2.5D yaw sweeps smoothly across [-1.05..+1.05] over [-56°..+56°]!
+  const frontDegYaw = THREE.MathUtils.clamp(totalTurnDeg / 50.0, -1.05, 1.05);
+  const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + modeTurnYaw, -1.05, 1.05);
+
+  // Subtle horizontal perspective foreshortening across each view's sweep window -> silky 3D turntable illusion!
+  if (showFront) {
+    const fFrac = Math.min(1.0, absDeg / 56.0);
+    hipsBone.scale.set(1.0 - fFrac * fFrac * 0.14, 1.0, 1.0);
+  } else if (showSideR || showSideL) {
+    const sideOff = (absDeg - 90.0) / 38.0; // -1..+1 around 90°
+    const sScaleX = 1.0 - Math.min(1.0, sideOff * sideOff) * 0.12;
+    const sMesh = showSideR ? meshTurnSideR : meshTurnSideL;
+    const sMat  = showSideR ? matTurnSideR : matTurnSideL;
+    sMesh.scale.set(sScaleX, 1.0, 1.0);
+    sMesh.rotation.z = -sideOff * 0.035 * (showSideR ? 1 : -1);
+    sMat.uniforms.uTime.value = t;
+    sMat.uniforms.uBreath.value = breath;
+    sMat.uniforms.uSwayL.value = tailL1.value + (activeMode === 'turn' ? -0.35 : 0);
+    sMat.uniforms.uSwayR.value = tailR1.value + (activeMode === 'turn' ? 0.35 : 0);
+    sMat.uniforms.uAhoge.value = ahogeSpring.value;
+    sMat.uniforms.uLeanX.value = bodySmooth.x * 0.4 + sideOff * 0.18;
+  } else if (showBack) {
+    const backOff = (180.0 - absDeg) / 50.0; // 0 at 180°, 1 at ±130°
+    const bSign = Math.sign(totalTurnDeg) || 1;
+    meshTurnBack.scale.set(1.0 - Math.min(1.0, backOff * backOff) * 0.14, 1.0, 1.0);
+    meshTurnBack.rotation.z = bSign * backOff * 0.035;
+    matTurnBack.uniforms.uTime.value = t;
+    matTurnBack.uniforms.uBreath.value = breath;
+    matTurnBack.uniforms.uSwayL.value = tailL1.value + (activeMode === 'turn' ? -0.30 : 0);
+    matTurnBack.uniforms.uSwayR.value = tailR1.value + (activeMode === 'turn' ? -0.30 : 0);
+    matTurnBack.uniforms.uAhoge.value = ahogeSpring.value;
+    matTurnBack.uniforms.uLeanX.value = -bodySmooth.x * 0.45 + bSign * backOff * 0.18;
+  }
+
+  bodyBendSpring.target = bodySmooth.x * parallaxScale + modeBodyX + (showFront ? frontDegYaw * 0.25 : 0);
   const bodyX = THREE.MathUtils.clamp(bodyBendSpring.step(dt), -1.35, 1.35);
   const bodyY = THREE.MathUtils.clamp(bodySmooth.y * parallaxScale, -1.2, 1.2);
   const bodyZ = THREE.MathUtils.clamp(bodyX * 0.65 + modeBodyZ, -1.35, 1.35);
