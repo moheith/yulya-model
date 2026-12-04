@@ -353,6 +353,73 @@ function makeTorsoWarpMat(url) {
   });
 }
 
+// 2b. Live2D Bridged Neck + Collarbone/Upper-Chest Deformer (`24x32` mesh):
+//     Collarbone/shoulders (`uv.y <= 0.75`) lock 1:1 to `torsoWarpUniforms`;
+//     Upper neck (`uv.y > 0.75`, extending behind chin) smoothly tracks `headBone` parallax -> ZERO floating head EVER!
+const neckBridgeUniforms = {
+  uHeadPullX: { value: 0.0 },
+  uHeadPullY: { value: 0.0 },
+};
+
+function makeNeckBridgeMat(url) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uTex: { value: loadTex(url) },
+      uBodyX: torsoWarpUniforms.uBodyX,
+      uBodyY: torsoWarpUniforms.uBodyY,
+      uBodyZ: torsoWarpUniforms.uBodyZ,
+      uTurnYaw: torsoWarpUniforms.uTurnYaw,
+      uBreath: torsoWarpUniforms.uBreath,
+      uHeadPullX: neckBridgeUniforms.uHeadPullX,
+      uHeadPullY: neckBridgeUniforms.uHeadPullY,
+    },
+    vertexShader: `
+      uniform float uBodyX, uBodyY, uBodyZ, uTurnYaw, uBreath, uHeadPullX, uHeadPullY;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float v = clamp((uv.y - 0.08) / 0.86, 0.0, 1.0);
+        float u = (uv.x - 0.5) * 2.0;
+        float curve = v * v;
+        float centerBulge = cos(clamp(u * 1.25, -1.57, 1.57));
+        float farSide = clamp(u * sign(uTurnYaw), 0.0, 1.0);
+
+        // 1. Exact Torso Warp Deformer -> collarbone & shoulders stay 100% locked inside hoodie collar!
+        pos.x *= (1.0 - (abs(uBodyX) * 0.045 + abs(uTurnYaw) * 0.085) * v);
+        pos.x -= farSide * abs(uTurnYaw) * 0.030;
+        pos.x += (uBodyX * 0.072 + uBodyZ * 0.048) * curve;
+        pos.x += centerBulge * (uBodyX * 0.022 + uTurnYaw * 0.044) * (0.25 + 0.75 * v);
+        pos.x += u * uBreath * 0.016 * sin(v * 3.14159);
+
+        pos.y += -u * (uBodyX * 0.026 + uBodyZ * 0.022) * v;
+        pos.y += uBodyY * 0.026 * v - abs(uBodyX) * 0.014 * curve;
+        pos.y += uBreath * 0.020 * v;
+
+        // 2. Smooth upper-neck bridge pull toward chin/headBone (uv.y > 0.74) -> neck bends organically with head!
+        float neckTop = smoothstep(0.73, 0.90, uv.y);
+        pos.x += uHeadPullX * neckTop;
+        pos.y += uHeadPullY * neckTop;
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uTex;
+      varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(uTex, vUv);
+        if (c.a < 0.01) discard;
+        gl_FragColor = c;
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
 // 3. Bare Face Base Warp Deformer (`24x24` mesh):
 //    ONE unchanging skin texture (`part_face_base.png`) -> 0.0 RGB color shift on Wink/Smile/Blink!
 //    Applies authentic Live2D 2.5D cheek/jaw spherical turn while keeping neck peg anchored in collar!
@@ -380,21 +447,19 @@ const matFaceBase = new THREE.ShaderMaterial({
     void main() {
       vUv = uv;
       vec3 pos = position;
-      // Neck peg lives below uv.y = 0.17 -> smoothly lock bottom of neck inside collar!
-      float headMask = smoothstep(0.11, 0.25, uv.y);
       float u = (uv.x - 0.5) * 2.0;
       float v = (uv.y - 0.52) * 2.0;
 
       // Spherical 2.5D head turn: far cheek compresses inward, near cheek rounds softly
       float farSide = clamp(u * sign(uAngleX), 0.0, 1.0);
-      pos.x -= farSide * abs(uAngleX) * 0.022 * headMask;
-      pos.x += (1.0 - u * u) * uAngleX * 0.014 * headMask;
+      pos.x -= farSide * abs(uAngleX) * 0.022;
+      pos.x += (1.0 - u * u) * uAngleX * 0.014;
 
       // Angle Y chin/forehead tilt (look up -> chin lifts slightly, look down -> crown tilts forward)
-      pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018 * headMask;
-      pos.y += -u * uAngleX * 0.008 * headMask;
+      pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018;
+      pos.y += -u * uAngleX * 0.008;
       // Subtle vertical jaw roundness
-      pos.x += v * uAngleX * -0.009 * headMask;
+      pos.x += v * uAngleX * -0.009;
 
       gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
     }
@@ -445,11 +510,11 @@ const matFrontBangs = new THREE.ShaderMaterial({
 
       // 1. Match matFaceBase's EXACT outer silhouette warp -> 0.0px double-outline at extreme head turns!
       float farSide = clamp(u * sign(uAngleX), 0.0, 1.0);
-      pos.x -= farSide * abs(uAngleX) * 0.022 * headMask;
-      pos.x += (1.0 - u * u) * uAngleX * 0.014 * headMask;
-      pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018 * headMask;
-      pos.y += -u * uAngleX * 0.008 * headMask;
-      pos.x += v * uAngleX * -0.009 * headMask;
+      pos.x -= farSide * abs(uAngleX) * 0.022;
+      pos.x += (1.0 - u * u) * uAngleX * 0.014;
+      pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018;
+      pos.y += -u * uAngleX * 0.008;
+      pos.x += v * uAngleX * -0.009;
 
       // 2. Proud 2.5D forward parallax + silky pendulum sway STRICTLY on inner hanging front bangs!
       float innerBangs = smoothstep(0.78, 0.26, abs(u)) * smoothstep(0.95, 0.70, uv.y);
@@ -744,13 +809,18 @@ const walkLegR = buildWalkLegAttachments('r');
 legRBone.add(walkLegR.stepMesh, walkLegR.liftMesh, walkLegR.hopLiftMesh);
 hipsBone.add(legRBone);
 
-// Torso Bone (`24x32` Curved Spine C-Bend Warp Deformer, renderOrder = 6 & Collar = 8 -> sleeves & cuffs tuck cleanly!)
+// Torso Bone (`24x32` Curved Spine C-Bend Warp Deformer: Torso=6 -> Connected Neck/Collarbone=7 -> Front Collar=8!)
 const torsoW = 166 * PX, torsoH = torsoW * (715 / 536);
 const torsoBone = new THREE.Group();
 torsoBone.position.set(0, 52 * PX, 0);
 const meshTorso = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeTorsoWarpMat('/rig_parts/part_torso.png'));
 meshTorso.renderOrder = 6;
 torsoBone.add(meshTorso);
+
+// Connected Neck + Collarbone + Upper Chest/Inner Tee Body Bridge (fills space below & around neck -> ZERO floating head!)
+const meshNeckBridge = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeNeckBridgeMat('/rig_parts/part_neck_body_bridge.png'));
+meshNeckBridge.renderOrder = 7;
+torsoBone.add(meshNeckBridge);
 
 const meshCollarFront = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeTorsoWarpMat('/rig_parts/part_collar_front.png'));
 meshCollarFront.renderOrder = 8;
@@ -817,16 +887,16 @@ const waveArmR = buildWaveArmAttachment(1);
 armRBone.add(waveArmR.grp);
 torsoBone.add(armRBone);
 
-// Neck-Blended Head Bone (child of torsoBone, snugly seated inside purple hood collar!)
+// Neck-Blended Head Bone (snugly seated right over connected collarbone/neck -> ZERO floating head!)
 const headW = 236 * PX, headH = headW * (656 / 573);
-const HEAD_BASE_Y = 76 * PX;
+const HEAD_BASE_Y = 60 * PX;
 const headBone = new THREE.Group();
 headBone.position.set(0, HEAD_BASE_Y, 0);
 torsoBone.add(headBone);
 
-// L7: Unchanging Bare Face Base (`24x24` Warp Deformer, renderOrder = 7)
+// L9: Unchanging Clean-Chin Bare Face Base (`24x24` Warp Deformer, glides cleanly OVER connected neck!)
 const meshFaceBase = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), matFaceBase);
-meshFaceBase.renderOrder = 7;
+meshFaceBase.renderOrder = 9;
 headBone.add(meshFaceBase);
 
 // Helper to convert canonical normalized head coords -> exact local position inside `headBone`
@@ -839,13 +909,13 @@ function featPos(f) {
   };
 }
 
-// L9: Independent Left & Right Live2D Eyes (behind Front Bangs!)
+// L10: Independent Left & Right Live2D Eyes (behind Front Bangs!)
 const fpEyeL = featPos(FEAT.eye_l);
 const matEyeL = makeLive2DEyeMat('l');
 const eyeLGroup = new THREE.Group();
 eyeLGroup.position.set(fpEyeL.x, fpEyeL.y, 0);
 const meshEyeL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.w, fpEyeL.h), matEyeL);
-meshEyeL.renderOrder = 9;
+meshEyeL.renderOrder = 10;
 eyeLGroup.add(meshEyeL);
 headBone.add(eyeLGroup);
 
@@ -854,16 +924,16 @@ const matEyeR = makeLive2DEyeMat('r');
 const eyeRGroup = new THREE.Group();
 eyeRGroup.position.set(fpEyeR.x, fpEyeR.y, 0);
 const meshEyeR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.w, fpEyeR.h), matEyeR);
-meshEyeR.renderOrder = 9;
+meshEyeR.renderOrder = 10;
 eyeRGroup.add(meshEyeR);
 headBone.add(eyeRGroup);
 
-// L10: Independent Smooth Eyebrows (behind Front Bangs -> peek naturally at every Angle X/Y!)
+// L11: Independent Smooth Eyebrows (behind Front Bangs -> peek naturally at every Angle X/Y!)
 const fpBrowL = featPos(FEAT.brow_l);
 const browLGroup = new THREE.Group();
 browLGroup.position.set(fpBrowL.x, fpBrowL.y, 0);
 const meshBrowL = new THREE.Mesh(new THREE.PlaneGeometry(fpBrowL.w, fpBrowL.h), makeSpriteMat('/rig_parts/feat_brow_l.png'));
-meshBrowL.renderOrder = 10;
+meshBrowL.renderOrder = 11;
 browLGroup.add(meshBrowL);
 headBone.add(browLGroup);
 
@@ -871,11 +941,11 @@ const fpBrowR = featPos(FEAT.brow_r);
 const browRGroup = new THREE.Group();
 browRGroup.position.set(fpBrowR.x, fpBrowR.y, 0);
 const meshBrowR = new THREE.Mesh(new THREE.PlaneGeometry(fpBrowR.w, fpBrowR.h), makeSpriteMat('/rig_parts/feat_brow_r.png'));
-meshBrowR.renderOrder = 10;
+meshBrowR.renderOrder = 11;
 browRGroup.add(meshBrowR);
 headBone.add(browRGroup);
 
-// L11: Independent 6-Variant Skin-Free Mouths (Smile, Happy, Surprised O, Pouty, Smug :3, Sleepy -> 0.0 Skin Color Shift!)
+// L12: Independent 6-Variant Skin-Free Mouths (Smile, Happy, Surprised O, Pouty, Smug :3, Sleepy -> 0.0 Skin Color Shift!)
 const fpMouth = featPos(FEAT.mouth);
 const mouthGroup = new THREE.Group();
 mouthGroup.position.set(fpMouth.x, fpMouth.y, 0);
@@ -890,22 +960,22 @@ const mouthMats = {
 Object.entries(mouthMats).forEach(([k, mat]) => {
   mat.uniforms.uOpacity.value = k === 'smile' ? 1.0 : 0.0;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(fpMouth.w, fpMouth.h), mat);
-  m.renderOrder = 11;
+  m.renderOrder = 12;
   mouthGroup.add(m);
 });
 headBone.add(mouthGroup);
 
-// L12: Standalone Front Bangs (`24x24` Warp Deformer strictly ABOVE eyes & brows -> ZERO Hair Cut-Off EVER!)
+// L13: Standalone Front Bangs (`24x24` Warp Deformer strictly ABOVE eyes & brows -> ZERO Hair Cut-Off EVER!)
 const meshFrontBangs = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), matFrontBangs);
-meshFrontBangs.renderOrder = 12;
+meshFrontBangs.renderOrder = 13;
 headBone.add(meshFrontBangs);
 
-// L13: Standalone Crown Ahoge Bone (tracks skull crown + snappy spring!)
+// L14: Standalone Crown Ahoge Bone (tracks skull crown + snappy spring!)
 const ahogeW = 54 * PX, ahogeH = ahogeW * (174 / 153);
 const ahogeBone = new THREE.Group();
 ahogeBone.position.set(-2 * PX, 230 * PX, 0);
 const meshAhoge = new THREE.Mesh(makePivotedGeo(ahogeW, ahogeH, 0.45, 0.88), makeSpriteMat('/rig_parts/part_ahoge.png'));
-meshAhoge.renderOrder = 13;
+meshAhoge.renderOrder = 14;
 ahogeBone.add(meshAhoge);
 headBone.add(ahogeBone);
 
@@ -951,7 +1021,7 @@ const sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({
   depthTest: false,
   depthWrite: false,
 }));
-sparkles.renderOrder = 14;
+sparkles.renderOrder = 15;
 scene.add(sparkles);
 
 function burstSparkles(cx, cy) {
@@ -1746,11 +1816,15 @@ function animate() {
   matArmL.uniforms.uWristFlex.value += (wristLTarget - matArmL.uniforms.uWristFlex.value) * jLerp;
   matArmR.uniforms.uWristFlex.value += (wristRTarget - matArmR.uniforms.uWristFlex.value) * jLerp;
 
-  // 5. Analytically Locked 45%-Blended Neck Socket -> Head Bone!
-  const neckOff = evalTorsoWarpOffset(0.0, 0.50, 0.88, bodyX, bodyY, bodyZ, turnYaw, breath);
+  // 5. Analytically Locked 45%-Blended Neck Socket -> Head Bone + Connected Neck Bridge Pull!
+  const neckOff = evalTorsoWarpOffset(0.0, 0.50, 0.86, bodyX, bodyY, bodyZ, turnYaw, breath);
+  const headPullX = angleX * 0.020;
+  const headPullY = angleY * 0.015;
+  neckBridgeUniforms.uHeadPullX.value = headPullX;
+  neckBridgeUniforms.uHeadPullY.value = headPullY;
   headBone.position.set(
-    neckOff.dx + angleX * 0.022,
-    HEAD_BASE_Y + neckOff.dy + angleY * 0.018,
+    neckOff.dx + headPullX,
+    HEAD_BASE_Y + neckOff.dy + headPullY,
     0
   );
   headBone.rotation.z = headZ;
