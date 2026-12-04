@@ -1,0 +1,27 @@
+# Ignore Blender backup files
+*.blend1
+*.blend2
+
+# Ignore heavy cloud outputs & raw downloads
+colab_jobs/outputs/
+*.tmp
+*.log
+
+# Ignore Unity & Node heavy build caches
+Library/
+Temp/
+Logs/
+Obj/
+Build/
+Builds/
+UserSettings/
+node_modules/
+dist/
+.vite/
+*.csproj
+*.sln
+
+# Ignore local Python caches
+__pycache__/
+*.pyc
+.venv/

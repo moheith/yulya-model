@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YULYA // UNIT 7 — AAA Anime VRM 1.0 Showcase</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238c5ce6'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='16' font-weight='bold' fill='white' font-family='sans-serif'%3EY7%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <header class="brand-badge">
+    <div class="brand-kicker">UNIT 7 // VRM 1.0 + FACE SDF</div>
+    <h1>YULYA</h1>
+    <div class="brand-meta" id="gpu-stats">Loading VRM 1.0…</div>
+  </header>
+
+  <aside class="controls" aria-label="Character Controls">
+    <div class="ctrl-group">
+      <div class="ctrl-label">OUTERWEAR MODULE</div>
+      <div class="btn-row">
+        <button id="btn-jacket-on" class="pill active">Jacket ON</button>
+        <button id="btn-jacket-off" class="pill">Jacket OFF</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">ANIMATION</div>
+      <div class="btn-row">
+        <button data-anim="idle" class="pill active">Idle</button>
+        <button data-anim="walk" class="pill">Walk</button>
+        <button data-anim="wave" class="pill">Wave + Wink</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">FACIAL EXPRESSION (ARKIT-52 + VRM 1.0)</div>
+      <div class="btn-grid">
+        <button data-expr="neutral" class="pill">Neutral</button>
+        <button data-expr="relaxed" class="pill active">Relaxed</button>
+        <button data-expr="winkLeft" class="pill">Wink L</button>
+        <button data-expr="winkRight" class="pill">Wink R</button>
+        <button data-expr="happy" class="pill">Happy</button>
+        <button data-expr="surprised" class="pill">Surprised</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">SUN AZIMUTH (FACE SDF) <span id="sun-val">25°</span></div>
+      <input id="sun-slider" type="range" min="0" max="360" value="25" step="1" />
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">CAMERA VIEW</div>
+      <div class="btn-row">
+        <button data-cam="full" class="pill active">Full</button>
+        <button data-cam="face" class="pill">Face Macro</button>
+        <button data-cam="back" class="pill">Back 360°</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="hint-bar">Drag to orbit · Scroll to zoom · Click Yulya to wave &amp; wink</div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

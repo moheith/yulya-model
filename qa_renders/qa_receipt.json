@@ -1,0 +1,226 @@
+{
+  "character": "Yulya (Unit 7)",
+  "all_passed": true,
+  "checks": {
+    "polycount_jacket_off_30k_52k": true,
+    "polycount_jacket_on_le_68k": true,
+    "export_material_slots_le_8": true,
+    "zero_non_manifold_loose_zeroarea_ngons": true,
+    "height_grounding_and_tpose_rest": true,
+    "gpu_skinning_max4_normalized_zero_hair_bleed": true,
+    "face_custom_normals_and_16bit_sdf": true,
+    "arkit52_all_nonzero": true,
+    "vrm10_expressions_and_hero_presets": true,
+    "vrm10_springbones_and_collider_groups": true,
+    "jacket_and_armstraps_independent_objects": true,
+    "no_preview_outline_exported_in_vrm": true,
+    "web_webgl2_gpu_verified": true,
+    "unity_playmode_verified": true,
+    "colab_zero_active_vms": true
+  },
+  "metrics": {
+    "tris_jacket_off": 51070,
+    "tris_jacket_on": 56694,
+    "vrm_export_materials": [
+      "Mat_Body_Skin",
+      "Mat_Eyebrows",
+      "Mat_Eyes_Cornea",
+      "Mat_Eyes_Iris",
+      "Mat_Face",
+      "Mat_Hair",
+      "Mat_Outfit",
+      "Mat_Gems_Metal"
+    ],
+    "vrm_material_count": 8,
+    "mesh_health": {
+      "non_manifold_edges": 0,
+      "loose_verts": 0,
+      "zero_area_faces": 0,
+      "ngons": 0
+    },
+    "bounds_m": {
+      "min_z": 0.0,
+      "head_crown_z": 1.6867,
+      "max_z_with_ahoge": 1.8129
+    },
+    "tpose_upper_arm_abs_z": 1e-05,
+    "gpu_skinning": {
+      "max_bone_influences": 4,
+      "weight_sum_range": [
+        1.0,
+        1.0
+      ],
+      "max_arm_weight_on_hair": 0.0
+    },
+    "face_normals_and_sdf": {
+      "base_head_has_custom_normals": true,
+      "sdf_png_width": 1024,
+      "sdf_png_height": 1024,
+      "sdf_png_bit_depth": 16,
+      "sdf_png_color_type": 6
+    },
+    "facial_rig": {
+      "total_shape_keys_on_head": 116,
+      "arkit52_nonzero_count": 52,
+      "vrm10_active_preset_count": 17,
+      "vrm10_custom_expressions": [
+        "winkLeft",
+        "winkRight"
+      ],
+      "hero_preset_max_deltas_m": {
+        "Neutral": 0.0,
+        "Relaxed_Smile": 0.010977,
+        "Wink_L": 0.01721,
+        "Wink_R": 0.017209,
+        "Happy_Laugh": 0.025317,
+        "Surprised": 0.019111
+      }
+    },
+    "vrm10_springbone": {
+      "springs": 26,
+      "colliders": 12,
+      "collider_groups": 10
+    },
+    "web_runtime": {
+      "gpu_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2050 Direct3D11)",
+      "fps": 60,
+      "console_errors": 0,
+      "spring_bone_joints_active": 77,
+      "collider_groups_active": 10,
+      "jacket_toggle_verified": true,
+      "face_sdf_and_hair_ring_active": true,
+      "face_sdf_90deg_cheek_luma_delta": 36.4,
+      "face_sdf_90deg_left_right_luma": [
+        193.8,
+        230.2
+      ],
+      "face_sdf_head_forward": [
+        -0.023,
+        0.048,
+        0.999
+      ],
+      "self_shadow_acne_eliminated": true,
+      "world_to_local_gaze_chain": "Eye->Head->Neck->Spine"
+    },
+    "unity_runtime": {
+      "playmode_verified": true,
+      "unity_version": "6000.6.8f1",
+      "gpu_device": "NVIDIA GeForce RTX 2050",
+      "graphics_api": "Direct3D12",
+      "frames_rendered": 169,
+      "console_errors": 0,
+      "fbx_normals_import": true,
+      "fbx_humanoid_avatar_valid": true,
+      "face_sdf_linear_uncompressed": true,
+      "vrm_springbone_chains": 26,
+      "vrm_collider_groups": 10,
+      "animator_enabled": true,
+      "urp_pbr_lit_leaks": 0,
+      "captures": [
+        "01_jacket_on.png",
+        "02_jacket_off.png",
+        "03_face_sdf_wink.png",
+        "04_back_wave.png"
+      ]
+    },
+    "colab_active_vms": 0,
+    "per_mesh": {
+      "Base_Body": {
+        "tris": 8586,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 4
+      },
+      "Base_Eyebrows": {
+        "tris": 40,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 1
+      },
+      "Base_Eyes_Cornea": {
+        "tris": 336,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 1
+      },
+      "Base_Eyes_Iris": {
+        "tris": 432,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 1
+      },
+      "Base_Head": {
+        "tris": 4888,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 1
+      },
+      "Base_MouthInterior": {
+        "tris": 1696,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 1
+      },
+      "Hair_System": {
+        "tris": 12264,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 4
+      },
+      "Outfit_ArmStraps_R": {
+        "tris": 440,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 4
+      },
+      "Outfit_Boots": {
+        "tris": 2432,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 2
+      },
+      "Outfit_Bustier_Choker": {
+        "tris": 6980,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 4
+      },
+      "Outfit_Jacket_Unit7": {
+        "tris": 6064,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 4
+      },
+      "Outfit_Skirt_Belt_Straps": {
+        "tris": 12976,
+        "non_manifold_edges": 0,
+        "loose_verts": 0,
+        "zero_area_faces": 0,
+        "ngons": 0,
+        "max_bone_influences": 4
+      }
+    }
+  }
+}

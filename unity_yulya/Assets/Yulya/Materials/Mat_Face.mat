@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_Face
+  m_Shader: {fileID: 4800000, guid: d7cf5e68695ac194393c8904e9d063a5, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _FaceSDFTex:
+        m_Texture: {fileID: 2800000, guid: 977622bbc8a720d4b8d06db21fa1fcfd, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: c65706b5bfd5ccf41965d3750f48a848, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _OutlineWidthMask:
+        m_Texture: {fileID: 2800000, guid: 684cbb33aa4ca8141ba641415142a16b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _OutlineWidth: 0.00085
+    - _SDFSoftness: 0.028
+    - _SSSStrength: 0.16
+    m_Colors:
+    - _HeadForward: {r: -1.0000002, g: 0.000050514936, b: -0.00001989305, a: 0}
+    - _HeadRight: {r: -0.000050857663, g: -0.7399154, b: 0.6727004, a: 0}
+    - _OutlineColor: {r: 0.19999996, g: 0.10999996, b: 0.23999995, a: 1}
+    - _SSSColor: {r: 0.92, g: 0.44, b: 0.48, a: 1}
+    - _ShadowTint: {r: 0.86, g: 0.72, b: 0.76, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
