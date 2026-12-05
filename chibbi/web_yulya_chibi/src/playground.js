@@ -63,6 +63,7 @@ export class YulyaPlayground {
     this.ignoreOneWayTimer = 0;
     this.coyoteTimer = 0;
     this.jumpCooldown = 0;
+    this.aiJumpCooldown = 2.0;
     this.throwVx = 0;
     this.throwVy = 0;
     this.thrown = false;
@@ -79,13 +80,14 @@ export class YulyaPlayground {
     this.emoteTimer = 0;
     this.emoteText = '';
 
-    // Autonomous Shimeji AI planner
+    // Autonomous Shimeji AI planner (calm idle/stroll/sit pacing by default)
     this.ai = {
       goal: 'idle',       // 'idle' | 'walk_to' | 'sit' | 'jump_to' | 'celebrate'
-      timer: 1.6,
+      timer: 3.2,
       targetX: 0,
       targetBoxId: null,
       wantSit: false,
+      jumpUsed: false,
       userCommanded: false,
     };
 
@@ -453,6 +455,7 @@ export class YulyaPlayground {
     this.ai.targetBoxId = box.id;
     this.ai.targetX = box.worldRect.cx;
     this.ai.wantSit = box.kind === 'sit' || box.kind === 'text';
+    this.ai.jumpUsed = false;
     this.ai.timer = 7.0;
     this.ai.userCommanded = true;
     if (this.state === 'SIT') {
@@ -467,13 +470,10 @@ export class YulyaPlayground {
     this.ai.targetBoxId = null;
     this.ai.targetX = THREE.MathUtils.clamp(wx, this.bounds.left + 0.25, this.bounds.right - 0.25);
     this.ai.wantSit = false;
+    this.ai.jumpUsed = false;
     this.ai.timer = 5.0;
     this.ai.userCommanded = true;
     if (this.state === 'SIT') this.state = 'IDLE';
-    // If clicked significantly above Yulya, trigger an eager hop toward it!
-    if (wy > this.footY + 0.65 && this.grounded) {
-      this.triggerJump();
-    }
   }
 
   triggerJump(vel = 4.55) {
@@ -592,48 +592,80 @@ export class YulyaPlayground {
 
   _pickNextAIGoal() {
     this.ai.userCommanded = false;
+    this.ai.jumpUsed = false;
     const roll = Math.random();
-    const stageBoxes = this.boxes;
+    // Exclude trampoline bounce pads from autonomous wandering so she never endlessly bounces!
+    const stageBoxes = this.boxes.filter((b) => b.kind !== 'bounce');
 
-    if (this.onPlatform && this.state !== 'SIT' && roll < 0.36) {
-      // Sit right on the current box or text card and swing boots!
+    if (this.onPlatform && this.state !== 'SIT' && roll < 0.48) {
+      // Sit happily on the current box or text card and swing boots!
       this.state = 'SIT';
       this.stateTimer = 0;
       this.vx = 0;
       this.ai.goal = 'sit';
-      this.ai.timer = 3.8 + Math.random() * 2.8;
+      this.ai.timer = 5.0 + Math.random() * 3.5;
       this.showEmote(Math.random() < 0.5 ? '♪' : 'Comfy ♡', 1.6);
       this.cb.onSit?.();
       return;
     }
 
-    if (stageBoxes.length > 0 && roll < 0.78) {
-      // Pick a different box/text card to walk & jump onto!
-      const candidates = stageBoxes.filter((b) => !this.onPlatform || b.id !== this.onPlatform.id);
-      const pick = candidates[Math.floor(Math.random() * candidates.length)] || stageBoxes[0];
-      this.ai.goal = 'jump_to';
-      this.ai.targetBoxId = pick.id;
-      this.ai.targetX = pick.worldRect.cx + (Math.random() - 0.5) * pick.worldRect.w * 0.42;
-      this.ai.wantSit = pick.kind === 'sit' || (pick.kind === 'text' && Math.random() < 0.55);
-      this.ai.timer = 5.5 + Math.random() * 2.0;
+    if (roll < 0.36) {
+      // Calm idle breather standing on the stage / platform
+      this.ai.goal = 'idle';
+      this.ai.targetBoxId = null;
+      this.ai.wantSit = false;
+      this.ai.timer = 3.2 + Math.random() * 2.8;
+      this.vx = 0;
+      if (this.state === 'SIT') this.state = 'IDLE';
+      return;
+    }
+
+    if (roll < 0.76) {
+      // Gentle calm walk across floor (or current platform bounds) with zero jumping!
+      this.ai.goal = 'walk_to';
+      this.ai.targetBoxId = null;
+      this.ai.wantSit = false;
+      if (this.onPlatform) {
+        const pr = this.onPlatform.worldRect;
+        this.ai.targetX = THREE.MathUtils.lerp(pr.left + 0.16, pr.right - 0.16, Math.random());
+      } else {
+        this.ai.targetX = THREE.MathUtils.lerp(this.bounds.left + 0.45, this.bounds.right - 0.45, Math.random());
+      }
+      this.ai.timer = 3.6 + Math.random() * 2.2;
       if (this.state === 'SIT') this.state = 'IDLE';
       return;
     }
 
     if (roll < 0.90) {
-      // Stroll across the floor or current platform
-      this.ai.goal = 'walk_to';
-      this.ai.targetBoxId = null;
-      this.ai.wantSit = false;
-      this.ai.targetX = THREE.MathUtils.lerp(this.bounds.left + 0.4, this.bounds.right - 0.4, Math.random());
-      this.ai.timer = 3.2 + Math.random() * 1.8;
+      // Sit right where she is and chill
+      this.state = 'SIT';
+      this.stateTimer = 0;
+      this.vx = 0;
+      this.ai.goal = 'sit';
+      this.ai.timer = 4.6 + Math.random() * 3.0;
+      this.showEmote('Comfy ♡', 1.6);
+      this.cb.onSit?.();
+      return;
+    }
+
+    if (stageBoxes.length > 0 && this.aiJumpCooldown <= 0) {
+      // Occasional playful hop up onto a cozy bench / card / shelf (rare!)
+      const candidates = stageBoxes.filter((b) => !this.onPlatform || b.id !== this.onPlatform.id);
+      const pick = candidates[Math.floor(Math.random() * candidates.length)] || stageBoxes[0];
+      this.ai.goal = 'jump_to';
+      this.ai.targetBoxId = pick.id;
+      this.ai.targetX = pick.worldRect.cx + (Math.random() - 0.5) * pick.worldRect.w * 0.36;
+      this.ai.wantSit = pick.kind === 'sit' || pick.kind === 'text';
+      this.ai.jumpUsed = false;
+      this.ai.timer = 6.0 + Math.random() * 2.0;
       if (this.state === 'SIT') this.state = 'IDLE';
       return;
     }
 
-    // Brief cute idle breather
+    // Fallback calm idle
     this.ai.goal = 'idle';
-    this.ai.timer = 1.6 + Math.random() * 1.5;
+    this.ai.targetBoxId = null;
+    this.ai.timer = 3.0 + Math.random() * 2.0;
     this.vx = 0;
     if (this.state === 'SIT') this.state = 'IDLE';
   }
@@ -670,6 +702,7 @@ export class YulyaPlayground {
 
     if (this.ignoreOneWayTimer > 0) this.ignoreOneWayTimer -= dt;
     if (this.jumpCooldown > 0) this.jumpCooldown -= dt;
+    if (this.aiJumpCooldown > 0) this.aiJumpCooldown -= dt;
     this.stateTimer += dt;
 
     // 1. If user is dragging Yulya -> smoothly follow cursor, track throw velocity & drop/fling on release!
@@ -805,17 +838,23 @@ export class YulyaPlayground {
                 this.ai.goal = 'idle';
                 this.ai.timer = 1.6 + Math.random() * 1.4;
               }
-            } else if (!onTargetAlready && dyUp > 0.14 && Math.abs(dx) < 1.35) {
-              // Jump up toward the target box!
-              wantJump = true;
+            } else if (!onTargetAlready && dyUp > 0.14 && Math.abs(dx) < 0.85 && (!this.ai.jumpUsed || this.ai.userCommanded)) {
+              // Single deliberate jump up toward target box when positioned near it
+              if (this.ai.userCommanded || this.aiJumpCooldown <= 0) {
+                wantJump = true;
+                this.ai.jumpUsed = true;
+                if (!this.ai.userCommanded) this.aiJumpCooldown = 4.2;
+              }
             } else if (!onTargetAlready && dyUp < -0.18 && this.onPlatform && Math.abs(dx) < 0.35 && this.onPlatform.kind !== 'solid') {
               // Drop cleanly down through a one-way platform to reach a lower box!
               wantDrop = true;
-            } else if (this.onPlatform && !onTargetAlready) {
-              // If near the edge of current platform while moving toward another box -> leap!
+            } else if (this.onPlatform && !onTargetAlready && (!this.ai.jumpUsed || this.ai.userCommanded)) {
+              // Step or hop off platform edge toward another box (once!)
               const pr = this.onPlatform.worldRect;
               if ((moveDir > 0 && this.x > pr.right - 0.18) || (moveDir < 0 && this.x < pr.left + 0.18)) {
                 wantJump = true;
+                this.ai.jumpUsed = true;
+                if (!this.ai.userCommanded) this.aiJumpCooldown = 4.2;
               }
             }
           } else if (!targetBox && Math.abs(dx) <= 0.14) {
@@ -837,10 +876,10 @@ export class YulyaPlayground {
       this.holdMoveTimer = 0;
       this._prevMoveDir = moveDir;
     }
-    const aiLongRun = this.ai.goal === 'walk_to' && moveDir !== 0 && Math.abs(this.ai.targetX - this.x) > 1.15;
+    const aiUserDash = this.ai.userCommanded && moveDir !== 0 && Math.abs(this.ai.targetX - this.x) > 1.25;
     const wantSprint = (moveDir !== 0 && this.state !== 'SIT') && (
       (hasKeyInput && (this.keys.shift || this.holdMoveTimer > 0.36)) ||
-      aiLongRun
+      aiUserDash
     );
     const sprintRate = (wantSprint && this.keys.shift) ? 14.0 : 7.5;
     this.sprintBlend += ((wantSprint ? 1 : 0) - this.sprintBlend) * (1.0 - Math.exp(-sprintRate * dt));
@@ -923,9 +962,11 @@ export class YulyaPlayground {
             this.cb.onWallBounce?.(this.x, this.footY + bodyH * 0.5, -1, impactVx);
           } else {
             this.vx = 0;
-            // Auto-hop over solid box if AI is walking into its side!
-            if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
+            if (this.ai.userCommanded && this.grounded && this.jumpCooldown <= 0) {
               this.triggerJump(4.55);
+            } else if (this.autoExplore && this.ai.goal === 'walk_to') {
+              // Calmly turn around rather than jumping on random strolls!
+              this.ai.targetX = this.bounds.left + 0.55;
             }
           }
         } else if (prevX >= r.right) {
@@ -939,8 +980,10 @@ export class YulyaPlayground {
             this.cb.onWallBounce?.(this.x, this.footY + bodyH * 0.5, 1, impactVx);
           } else {
             this.vx = 0;
-            if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
+            if (this.ai.userCommanded && this.grounded && this.jumpCooldown <= 0) {
               this.triggerJump(4.55);
+            } else if (this.autoExplore && this.ai.goal === 'walk_to') {
+              this.ai.targetX = this.bounds.right - 0.55;
             }
           }
         }
