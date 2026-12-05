@@ -496,15 +496,40 @@ const matFaceBase = new THREE.ShaderMaterial({
     uniform sampler2D uTex;
     uniform float uBlush;
     varying vec2 vUv;
+
+    // Anti-aliased anime diagonal blush stroke SDF (smooth rounded pill!)
+    float blushStroke(vec2 uv, vec2 center, float tilt) {
+      vec2 p = uv - center;
+      p.x -= p.y * tilt;
+      float d = length(vec2(p.x / 0.0042, max(0.0, abs(p.y) - 0.011) / 0.0042));
+      return 1.0 - smoothstep(0.55, 1.15, d);
+    }
+
     void main() {
       vec4 c = texture2D(uTex, vUv);
       if (c.a < 0.01) discard;
-      // Extra rosy glow ONLY on Headpat / Wave / Pick-Up (0.0 during Relaxed / Wink / Happy expression switches!)
+      // Perfect anime chibi blush: soft luminous rose glow + cute nose-bridge flush + crisp diagonal /// hatch lines!
       if (uBlush > 0.01) {
-        vec2 dL = (vUv - vec2(0.30, 0.34)) / vec2(0.085, 0.042);
-        vec2 dR = (vUv - vec2(0.70, 0.34)) / vec2(0.085, 0.042);
-        float blushMask = clamp(exp(-dot(dL, dL)) + exp(-dot(dR, dR)), 0.0, 1.0);
-        c.rgb = mix(c.rgb, vec3(1.0, 0.54, 0.63), blushMask * uBlush * 0.26);
+        vec2 dL = (vUv - vec2(0.305, 0.305)) / vec2(0.098, 0.048);
+        vec2 dR = (vUv - vec2(0.695, 0.305)) / vec2(0.098, 0.048);
+        float cheekGlow = clamp(exp(-dot(dL, dL)) + exp(-dot(dR, dR)), 0.0, 1.0);
+        // Soft nose-bridge flush at high blush (Shy / Hearts / Panic / Cheek Pinch / Headpat!)
+        vec2 dBridge = (vUv - vec2(0.50, 0.312)) / vec2(0.18, 0.032);
+        float bridgeGlow = exp(-dot(dBridge, dBridge)) * smoothstep(0.45, 0.95, uBlush) * 0.42;
+        float glow = clamp(cheekGlow + bridgeGlow, 0.0, 1.0);
+        c.rgb = mix(c.rgb, vec3(1.0, 0.44, 0.56), glow * uBlush * 0.44);
+
+        // Crisp cute anime diagonal blush lines (/// ///) inside the rosy glow!
+        float linesL = 0.0;
+        linesL = max(linesL, blushStroke(vUv, vec2(0.268, 0.304), 0.38));
+        linesL = max(linesL, blushStroke(vUv, vec2(0.296, 0.301), 0.38));
+        linesL = max(linesL, blushStroke(vUv, vec2(0.324, 0.298), 0.38));
+        float linesR = 0.0;
+        linesR = max(linesR, blushStroke(vUv, vec2(0.676, 0.298), 0.38));
+        linesR = max(linesR, blushStroke(vUv, vec2(0.704, 0.301), 0.38));
+        linesR = max(linesR, blushStroke(vUv, vec2(0.732, 0.304), 0.38));
+        float hatch = max(linesL, linesR) * smoothstep(0.22, 0.85, uBlush);
+        c.rgb = mix(c.rgb, vec3(0.95, 0.34, 0.48), hatch * 0.58);
       }
       gl_FragColor = c;
       #include <colorspace_fragment>
@@ -705,9 +730,11 @@ function makeCascadedTailMat(url, sideSign) {
       uAngleX: { value: 0 },
       uAngleY: { value: 0 },
       uSide: { value: sideSign },
+      uPullVec: { value: new THREE.Vector2(0, 0) },
     },
     vertexShader: `
       uniform float uTime, uSway1, uSway2, uAngleX, uAngleY, uSide;
+      uniform vec2 uPullVec;
       varying vec2 vUv;
       void main() {
         vUv = uv;
@@ -723,11 +750,17 @@ function makeCascadedTailMat(url, sideSign) {
         // Stage-1 upper sway + Stage-2 delayed tip whip!
         float dx = uSway1 * bend1 + (uSway2 - uSway1) * 0.85 * bend2 + wave * bend1;
 
+        // Silky anchored hair-pull curve: ribbon bow (d=0) stays 100% glued to temple while mid-hair & curl arc cleanly toward hand!
+        float pullCurve = smoothstep(0.06, 0.96, d);
+        float pullArc = pow(pullCurve, 1.35);
+        float pullX = uPullVec.x * pullArc * 0.50;
+        float pullY = uPullVec.y * pullArc * 0.36 + abs(uPullVec.x) * sin(pullCurve * 3.14159) * 0.038;
+
         // Back-hair opposite 2.5D head-turn parallax + subtle far-tail width foreshortening
         float farTail = clamp(uSide * uAngleX, 0.0, 1.0);
         pos.x *= (1.0 - farTail * 0.08);
-        pos.x += dx - uAngleX * 0.068 * bend1;
-        pos.y -= abs(dx) * 0.14 - uAngleY * 0.036 * bend1;
+        pos.x += dx + pullX - uAngleX * 0.068 * bend1;
+        pos.y += pullY - abs(dx) * 0.14 - uAngleY * 0.036 * bend1;
 
         gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
@@ -1492,15 +1525,20 @@ window.addEventListener('pointermove', (e) => {
 
   if (pointerDown) {
     const moved = Math.hypot(e.clientX - downScreen.x, e.clientY - downScreen.y);
-    if (moved > 8 && !pickedUp) {
-      pickedUp = true;
-      canvas.classList.add('picking');
-      setExpression('wink_l', 0);
-      blushTarget = 0.65;
-    }
-    if (pickedUp) {
-      raycaster.setFromCamera(mouseRaw, camera);
-      if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+    raycaster.setFromCamera(mouseRaw, camera);
+    if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+      if (moved > 6 && !pickedUp) {
+        pickedUp = true;
+        // Lock fresh grab offset right at pickup transition so there is ZERO jump/teleport (even from SIT!)
+        grabOffset.x = intersectPt.x - chibiRoot.position.x;
+        grabOffset.y = intersectPt.y - (playground.enabled && camState.preset === 'playground'
+          ? (playground.footY + 0.84 * chibiScale)
+          : chibiRoot.position.y);
+        canvas.classList.add('picking');
+        setExpression('wink_l', 0);
+        blushTarget = 0.65;
+      }
+      if (pickedUp) {
         if (playground.enabled && camState.preset === 'playground') {
           dragWorldX = intersectPt.x - grabOffset.x;
           dragWorldFootY = (intersectPt.y - grabOffset.y) - 0.84 * chibiScale;
@@ -1984,14 +2022,20 @@ function animate() {
         dragWorldFootY,
         activeMode,
         chibiScale,
-        frozen: debugTimeOverride !== null || !!bodyPull.activePart,
+        frozen: debugTimeOverride !== null || !!bodyPull.activePart || (pointerDown && !pickedUp),
       })
     : null;
 
   // Step elastic per-part pull springs (Cheeks, Arms, Legs, Twin-Tails, Ahoge!)
   bodyPull.step(dt, chibiScale, debugTimeOverride !== null);
 
-  // Detect fast shaking while holding torso -> trigger adorable dizzy `@ @` eyes!
+  const rx = pgState ? pgState.x : posXSpring.step(dt);
+  const ry = pgState ? pgState.footY : Math.max(0, posYSpring.step(dt));
+  const rvx = (rx - prevRootX) / Math.max(dt, 0.008);
+  const rvy = (ry - prevRootY) / Math.max(dt, 0.008);
+  prevRootX = rx; prevRootY = ry;
+
+  // Detect fast shaking while holding torso -> trigger adorable dizzy `@ @` eyes! (AFTER rvx/rvy init!)
   if (pickedUp && Math.hypot(rvx, rvy) > 6.5) {
     bodyPull.shakeEnergy += dt * 4.5;
     if (bodyPull.shakeEnergy > 1.0 && targetExpr !== 'dizzy') {
@@ -1999,12 +2043,6 @@ function animate() {
       playground.showEmote('Woooah @_@', 1.8);
     }
   }
-
-  const rx = pgState ? pgState.x : posXSpring.step(dt);
-  const ry = pgState ? pgState.footY : Math.max(0, posYSpring.step(dt));
-  const rvx = (rx - prevRootX) / Math.max(dt, 0.008);
-  const rvy = (ry - prevRootY) / Math.max(dt, 0.008);
-  prevRootX = rx; prevRootY = ry;
 
   // Compute Action/Mood baseline poses (including true 2-joint elbow/wrist & 2-bone walk knee/ankle!)
   let hopY = 0;
@@ -2165,8 +2203,9 @@ function animate() {
     legRRot = f * ((legRMode === 'walk_lift') ? (0.04 + sR * 0.26) : (sR * 0.34));
     legLLift = Math.max(0, cL) * 0.036;
     legRLift = Math.max(0, cR) * 0.036;
-    legLStrideX = f * (20 * PX + sL * 0.032);
-    legRStrideX = f * (-18 * PX + sR * 0.032);
+    // Inward hip tuck (+20px on Left, -20px on Right) stays tucked cleanly under hoodie whether walking Right OR Left!
+    legLStrideX =  20 * PX + f * sL * 0.030;
+    legRStrideX = -20 * PX + f * sR * 0.030;
     legLScale = f > 0 ? 1.02 : 0.94;
     legRScale = f > 0 ? 0.94 : 1.02;
     legLOrder = f > 0 ? 2 : 1;
@@ -2765,35 +2804,27 @@ function animate() {
   ahogeBone.rotation.z = ah * 0.30 + Math.sin(t * 3.1) * 0.05 - pAhoge.x * 0.85;
   ahogeBone.scale.set(1.0 - Math.min(0.15, ahPullMag * 0.16), 1.0 + Math.min(0.58, ahPullMag * 0.65), 1.0);
 
-  // Twin-tail roots shift in opposite X parallax & stretch/swing directly toward pulled cursor!
-  const tailLPullMag = Math.hypot(pTailL.x, pTailL.y);
-  const tailRPullMag = Math.hypot(pTailR.x, pTailR.y);
+  // Twin-tail roots stay 100% locked at temples while the 16x48 vertex shader curves & stretches the silky hair smoothly toward your hand!
   tailLBone.position.set(-102 * PX - angleX * 0.020, 194 * PX - angleY * 0.010, 0);
   tailRBone.position.set(102 * PX - angleX * 0.020, 194 * PX - angleY * 0.010, 0);
-  tailLBone.scale.set(
-    1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14,
-    1.0 + Math.min(0.24, tailLPullMag * 0.24),
-    1.0
-  );
-  tailRBone.scale.set(
-    1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14,
-    1.0 + Math.min(0.24, tailRPullMag * 0.24),
-    1.0
-  );
-  tailLBone.rotation.z = -headZ * 0.28 + tL1 * 0.26 + pTailL.x * 0.72;
-  tailRBone.rotation.z = -headZ * 0.28 + tR1 * 0.26 + pTailR.x * 0.72;
+  tailLBone.scale.set(1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14, 1.0, 1.0);
+  tailRBone.scale.set(1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14, 1.0, 1.0);
+  tailLBone.rotation.z = -headZ * 0.28 + tL1 * 0.24 + THREE.MathUtils.clamp(pTailL.x * 0.15, -0.22, 0.22);
+  tailRBone.rotation.z = -headZ * 0.28 + tR1 * 0.24 + THREE.MathUtils.clamp(pTailR.x * 0.15, -0.22, 0.22);
 
   matTailL.uniforms.uTime.value = t;
-  matTailL.uniforms.uSway1.value = tL1 + pTailL.x * 0.95;
-  matTailL.uniforms.uSway2.value = tL2 + pTailL.x * 1.35;
+  matTailL.uniforms.uSway1.value = tL1;
+  matTailL.uniforms.uSway2.value = tL2;
   matTailL.uniforms.uAngleX.value = angleX;
   matTailL.uniforms.uAngleY.value = angleY;
+  matTailL.uniforms.uPullVec.value.set(pTailL.x, pTailL.y);
 
   matTailR.uniforms.uTime.value = t;
-  matTailR.uniforms.uSway1.value = tR1 + pTailR.x * 0.95;
-  matTailR.uniforms.uSway2.value = tR2 + pTailR.x * 1.35;
+  matTailR.uniforms.uSway1.value = tR1;
+  matTailR.uniforms.uSway2.value = tR2;
   matTailR.uniforms.uAngleX.value = angleX;
   matTailR.uniforms.uAngleY.value = angleY;
+  matTailR.uniforms.uPullVec.value.set(pTailR.x, pTailR.y);
 
   // 9. Update Floating Sparkles
   const spAttr = spGeo.attributes.position;
@@ -2816,13 +2847,11 @@ function animate() {
   // Sync live body-part hitboxes from final world matrices + render hitbox overlay / rubber-band pull tether!
   scene.updateMatrixWorld(true);
   bodyPull.updateZones({ ahogeBone, headBone, armLBone, armRBone, legLBone, legRBone, tailLBone, tailRBone, torsoBone }, chibiScale);
-  if (!pgState) {
+  // Always clear #hitbox-canvas when Hitboxes are OFF (prevents stuck drag dots after releasing a pull!)
+  if (!playground.showHitboxes) {
     playground.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
   }
   if (playground.showHitboxes || bodyPull.activePart) {
-    if (pgState && !playground.showHitboxes) {
-      playground.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    }
     bodyPull.drawOverlay(playground.hctx, (wx, wy) => playground.worldToScreen(wx, wy, camState), playground.showHitboxes);
   }
 

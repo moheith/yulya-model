@@ -633,11 +633,14 @@ export class YulyaPlayground {
     if (this.jumpCooldown > 0) this.jumpCooldown -= dt;
     this.stateTimer += dt;
 
-    // 1. If user is dragging Yulya -> follow cursor & let her drop onto whichever box she's released over!
+    // 1. If user is dragging Yulya -> smoothly follow cursor & drop onto whichever box she's released over!
     if (pickedUp) {
       this.state = 'PICKED';
-      this.x = THREE.MathUtils.clamp(dragWorldX, this.bounds.left + bodyHalfW, this.bounds.right - bodyHalfW);
-      this.footY = Math.max(this.bounds.floorY, dragWorldFootY);
+      const tx = THREE.MathUtils.clamp(dragWorldX, this.bounds.left + bodyHalfW, this.bounds.right - bodyHalfW);
+      const ty = Math.max(this.bounds.floorY, dragWorldFootY);
+      const follow = 1.0 - Math.exp(-28.0 * dt);
+      this.x += (tx - this.x) * follow;
+      this.footY += (ty - this.footY) * follow;
       this.vx = 0;
       this.vy = 0;
       this.grounded = false;

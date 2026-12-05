@@ -92,21 +92,21 @@ export class YulyaBodyPull {
     const tailR2 = wp(bones.tailRBone,  0.28, -0.78);
     const tor  = wp(bones.torsoBone, 0, -0.03);
 
-    // Order = hit-test priority (precise parts first, broad torso/head fallback last!)
+    // Order = hit-test priority (precise parts first, generous central torso for effortless Pick-Up!)
     this.zones = [
       { id: 'ahoge',   kind: 'pull', x: ahP.x,  y: ahP.y,  r: 0.13 * s, ax: wp(bones.ahogeBone, 0, 0).x, ay: wp(bones.ahogeBone, 0, 0).y, color: '#f59e0b', label: 'AHOGE' },
-      { id: 'cheek_l', kind: 'pull', x: chL.x,  y: chL.y,  r: 0.12 * s, ax: chL.x, ay: chL.y, color: '#f43f5e', label: 'CHEEK L' },
-      { id: 'cheek_r', kind: 'pull', x: chR.x,  y: chR.y,  r: 0.12 * s, ax: chR.x, ay: chR.y, color: '#f43f5e', label: 'CHEEK R' },
-      { id: 'arm_l',   kind: 'pull', x: armL.x, y: armL.y, r: 0.16 * s, ax: armLSh.x, ay: armLSh.y, color: '#8b5cf6', label: 'ARM L' },
-      { id: 'arm_r',   kind: 'pull', x: armR.x, y: armR.y, r: 0.16 * s, ax: armRSh.x, ay: armRSh.y, color: '#8b5cf6', label: 'ARM R' },
-      { id: 'leg_l',   kind: 'pull', x: legL.x, y: legL.y, r: 0.17 * s, ax: legLHip.x, ay: legLHip.y, color: '#0ea5e9', label: 'LEG L' },
-      { id: 'leg_r',   kind: 'pull', x: legR.x, y: legR.y, r: 0.17 * s, ax: legRHip.x, ay: legRHip.y, color: '#0ea5e9', label: 'LEG R' },
+      { id: 'cheek_l', kind: 'pull', x: chL.x,  y: chL.y,  r: 0.11 * s, ax: chL.x, ay: chL.y, color: '#f43f5e', label: 'CHEEK L' },
+      { id: 'cheek_r', kind: 'pull', x: chR.x,  y: chR.y,  r: 0.11 * s, ax: chR.x, ay: chR.y, color: '#f43f5e', label: 'CHEEK R' },
+      { id: 'arm_l',   kind: 'pull', x: armL.x, y: armL.y, r: 0.14 * s, ax: armLSh.x, ay: armLSh.y, color: '#8b5cf6', label: 'ARM L' },
+      { id: 'arm_r',   kind: 'pull', x: armR.x, y: armR.y, r: 0.14 * s, ax: armRSh.x, ay: armRSh.y, color: '#8b5cf6', label: 'ARM R' },
+      { id: 'leg_l',   kind: 'pull', x: legL.x, y: legL.y, r: 0.15 * s, ax: legLHip.x, ay: legLHip.y, color: '#0ea5e9', label: 'LEG L' },
+      { id: 'leg_r',   kind: 'pull', x: legR.x, y: legR.y, r: 0.15 * s, ax: legRHip.x, ay: legRHip.y, color: '#0ea5e9', label: 'LEG R' },
       { id: 'tail_l',  kind: 'pull', x: tailL1.x, y: tailL1.y, r: 0.19 * s, ax: tailLRoot.x, ay: tailLRoot.y, color: '#ec4899', label: 'TAIL L' },
       { id: 'tail_l',  kind: 'pull', x: tailL2.x, y: tailL2.y, r: 0.21 * s, ax: tailLRoot.x, ay: tailLRoot.y, color: '#ec4899', label: '' },
       { id: 'tail_r',  kind: 'pull', x: tailR1.x, y: tailR1.y, r: 0.19 * s, ax: tailRRoot.x, ay: tailRRoot.y, color: '#ec4899', label: 'TAIL R' },
       { id: 'tail_r',  kind: 'pull', x: tailR2.x, y: tailR2.y, r: 0.21 * s, ax: tailRRoot.x, ay: tailRRoot.y, color: '#ec4899', label: '' },
       { id: 'head_top', kind: 'pat', x: hdT.x,  y: hdT.y,  r: 0.23 * s, ax: hdT.x, ay: hdT.y, color: '#10b981', label: 'HEADPAT' },
-      { id: 'torso',   kind: 'grab', x: tor.x,  y: tor.y,  r: 0.22 * s, ax: tor.x, ay: tor.y, color: '#6366f1', label: 'PICK UP' },
+      { id: 'torso',   kind: 'grab', x: tor.x,  y: tor.y,  r: 0.24 * s, ax: tor.x, ay: tor.y, color: '#6366f1', label: 'PICK UP' },
     ];
   }
 
