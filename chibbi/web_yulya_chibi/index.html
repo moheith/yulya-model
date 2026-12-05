@@ -8,7 +8,10 @@
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+  <div id="world-layer" aria-label="Interactive environment platforms"></div>
   <canvas id="stage"></canvas>
+  <canvas id="hitbox-canvas" aria-hidden="true"></canvas>
+  <div id="emote-badge" aria-hidden="true"></div>
 
   <header class="title-block">
     <div class="code-line">UNIT 7 / LIVE2D FULL-BODY CHIBI</div>
@@ -28,6 +31,22 @@
         <button class="seg" data-mode="dance">Cute Dance</button>
         <button class="seg" data-mode="shy">Shy Fidget</button>
         <button class="seg" data-mode="doze">Sleepy Doze</button>
+        <button class="seg" data-mode="sit">Sit &amp; Swing</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-label">Environment &amp; Hitboxes</div>
+      <div class="seg-row cols-2">
+        <button id="tog-playground" class="seg active">Boxes ON</button>
+        <button id="tog-ai" class="seg active">Auto Explore</button>
+        <button id="tog-hitboxes" class="seg">Show Hitboxes</button>
+        <button id="btn-jump-now" class="seg">Jump Now</button>
+      </div>
+      <div class="seg-row cols-3">
+        <button id="btn-add-box" class="seg">+ Box</button>
+        <button id="btn-add-text" class="seg">+ Text</button>
+        <button id="btn-reset-world" class="seg">Reset Boxes</button>
       </div>
     </section>
 
@@ -59,8 +78,9 @@
 
     <section class="group">
       <div class="group-label">Camera Framing</div>
-      <div class="seg-row cols-3">
-        <button class="seg active" data-cam="full">Full</button>
+      <div class="seg-row cols-2">
+        <button class="seg active" data-cam="playground">Playground</button>
+        <button class="seg" data-cam="full">Full</button>
         <button class="seg" data-cam="close">Face</button>
         <button class="seg" data-cam="eyes">Eyes</button>
       </div>
@@ -113,7 +133,7 @@
   </aside>
 
   <footer class="hint-bar">
-    Move mouse for full-body bend &amp; 2.5D gaze &nbsp;|&nbsp; Click head for headpat &nbsp;|&nbsp; Grab &amp; drag Yulya to pick her up!
+    Drag Yulya onto boxes &nbsp;|&nbsp; Drag boxes or double-click text to edit &nbsp;|&nbsp; Click any box to send Yulya there &nbsp;|&nbsp; A/D + Space + S to play!
   </footer>
 
   <script type="module" src="/src/main.js"></script>

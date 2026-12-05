@@ -26,7 +26,23 @@ html, body {
   user-select: none;
 }
 
+#world-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 220ms ease;
+}
+
+#world-layer.hidden {
+  opacity: 0;
+}
+
 #stage {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
   display: block;
   width: 100vw;
   height: 100vh;
@@ -37,10 +53,182 @@ html, body {
   cursor: grabbing;
 }
 
+#stage.box-hover {
+  cursor: move;
+}
+
+#hitbox-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+#emote-badge {
+  position: fixed;
+  z-index: 12;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid #cbbbf2;
+  color: #6b42db;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 14px rgba(82, 52, 160, 0.14);
+  transform: translate(-50%, -100%) scale(0.8);
+  opacity: 0;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+#emote-badge.show {
+  opacity: 1;
+  transform: translate(-50%, -100%) scale(1);
+}
+
+/* Interactive Environment Boxes & Text Hitbox Platforms */
+.stage-box {
+  position: absolute;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  text-align: center;
+  user-select: none;
+  box-shadow: 0 8px 22px rgba(42, 30, 76, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+  will-change: transform;
+}
+
+.stage-box.kind-solid {
+  background: linear-gradient(180deg, #ffffff 0%, #f3edfe 100%);
+  border: 2px solid #cfc0f2;
+  color: #36285a;
+}
+
+.stage-box.kind-text {
+  background: linear-gradient(180deg, #ffffff 0%, #f8f5ff 100%);
+  border: 2px solid #d9cff2;
+  color: #291e47;
+  border-radius: 16px;
+}
+
+.stage-box.kind-sit {
+  background: linear-gradient(180deg, #fffdf7 0%, #f9effc 100%);
+  border: 2px solid #dfc1ea;
+  color: #563274;
+}
+
+.stage-box.kind-bounce {
+  background: linear-gradient(180deg, #9873f8 0%, #734be0 100%);
+  border: 2px solid #5c36c7;
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(115, 75, 224, 0.25), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.stage-box.kind-oneway {
+  background: rgba(255, 255, 255, 0.88);
+  border: 2px solid #c9b7f5;
+  border-top: 4px solid #7c54e8;
+  color: #3a2a66;
+  border-radius: 12px;
+}
+
+.stage-box.active-contact {
+  border-color: #734be0;
+  box-shadow: 0 10px 26px rgba(115, 75, 224, 0.20);
+}
+
+.stage-box.dragging {
+  box-shadow: 0 16px 34px rgba(52, 34, 108, 0.22);
+  border-color: #6b42db;
+}
+
+.stage-box .box-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.62;
+  margin-bottom: 2px;
+}
+
+.stage-box.kind-bounce .box-tag {
+  opacity: 0.85;
+}
+
+.stage-box .box-text {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  outline: none;
+  min-width: 60px;
+}
+
+.stage-box.kind-text .box-text {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.stage-box .box-del {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 1.5px solid #d5c8f0;
+  background: #ffffff;
+  color: #6c6380;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 130ms ease, background 130ms ease, color 130ms ease;
+}
+
+.stage-box.hovered .box-del,
+.stage-box.dragging .box-del {
+  opacity: 1;
+}
+
+.stage-box .box-del:hover {
+  background: #734be0;
+  border-color: #734be0;
+  color: #ffffff;
+}
+
+.stage-box.editing {
+  z-index: 20;
+  pointer-events: auto;
+  border-color: #734be0;
+  box-shadow: 0 0 0 3px rgba(115, 75, 224, 0.22);
+}
+
+.stage-floor-line {
+  position: absolute;
+  left: 24px;
+  right: 306px;
+  height: 2px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent 0%, rgba(138, 114, 200, 0.34) 12%, rgba(138, 114, 200, 0.34) 88%, transparent 100%);
+  pointer-events: none;
+}
+
 .title-block {
   position: fixed;
   top: 18px;
   left: 20px;
+  z-index: 10;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -76,6 +264,7 @@ html, body {
   position: fixed;
   top: 16px;
   right: 18px;
+  z-index: 10;
   width: 274px;
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -198,6 +387,7 @@ input[type="range"] {
   position: fixed;
   bottom: 14px;
   left: 50%;
+  z-index: 10;
   transform: translateX(-50%);
   background: var(--surface);
   border: 1px solid var(--border);

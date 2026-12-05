@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { YulyaPlayground } from './playground.js';
 
 const canvas = document.getElementById('stage');
+const worldLayer = document.getElementById('world-layer');
+const hitboxCanvas = document.getElementById('hitbox-canvas');
+const emoteBadge = document.getElementById('emote-badge');
 const gpuStatsEl = document.getElementById('gpu-stats');
 const bounceSlider = document.getElementById('bounce-slider');
 const bounceValEl = document.getElementById('bounce-val');
@@ -14,6 +18,9 @@ const btnPickup = document.getElementById('btn-pickup');
 const togMouse = document.getElementById('tog-mouse');
 const togBlink = document.getElementById('tog-blink');
 const togBlush = document.getElementById('tog-blush');
+const togPlayground = document.getElementById('tog-playground');
+const togAI = document.getElementById('tog-ai');
+const togHitboxes = document.getElementById('tog-hitboxes');
 
 // 1. WebGL2 Renderer (Antialiased, exact sRGB, zero halos, zero stray dots)
 const renderer = new THREE.WebGLRenderer({
@@ -38,18 +45,25 @@ const gpuShort = (() => {
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(26, window.innerWidth / window.innerHeight, 0.1, 30);
-const camState = { x: 0, y: 0.04, z: 4.55, tx: 0, ty: 0.04, tz: 4.55, preset: 'full' };
+const camState = { x: 0.40, y: 0.22, z: 7.50, tx: 0.40, ty: 0.22, tz: 7.50, preset: 'playground' };
+let chibiScale = 0.66;
 camera.position.set(camState.x, camState.y, camState.z);
 
 function setCameraPreset(preset) {
   camState.preset = preset;
   document.querySelectorAll('[data-cam]').forEach((b) => b.classList.toggle('active', b.dataset.cam === preset));
-  if (preset === 'full') {
+  if (preset === 'playground') {
+    camState.tx = 0.40; camState.ty = 0.22; camState.tz = 7.50;
+  } else if (preset === 'full') {
     camState.tx = 0.0; camState.ty = 0.04; camState.tz = 4.55;
   } else if (preset === 'close') {
     camState.tx = 0.0; camState.ty = 0.34; camState.tz = 2.42;
   } else if (preset === 'eyes') {
     camState.tx = 0.0; camState.ty = 0.41; camState.tz = 1.32;
+  }
+  if (typeof playground !== 'undefined') {
+    const showBoxes = playgroundWanted && preset === 'playground';
+    playground.setEnabled(showBoxes);
   }
 }
 
@@ -89,12 +103,13 @@ function makePivotedGeo(w, h, pivU, pivV, segX = 1, segY = 1) {
   return g;
 }
 
-// Basic clean sRGB sprite shader (Arms, Ahoge, Eyebrows, Mouth)
+// Basic clean sRGB sprite shader (Arms, Ahoge, Eyebrows, Mouth, Walk Boots — DoubleSide for clean L/R mirroring!)
 function makeSpriteMat(url, extraUniforms = {}) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthTest: false,
     depthWrite: false,
+    side: THREE.DoubleSide,
     uniforms: {
       uTex: { value: loadTex(url) },
       uOpacity: { value: 1.0 },
@@ -1216,9 +1231,14 @@ function setMode(mode) {
   } else if (mode === 'doze') {
     setExpression('sleepy', 0);
     blushTarget = 0.15;
+  } else if (mode === 'sit') {
+    setExpression('happy', 0);
+    blushTarget = 0.35;
+    if (playground && playground.enabled) playground.triggerSitNow();
   } else {
     setExpression('relaxed', 0);
     blushTarget = 0.0;
+    if (playground && playground.state === 'SIT') playground.state = 'IDLE';
   }
 }
 
@@ -1257,7 +1277,60 @@ function triggerHeadpat() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. POINTER TRACKING (STAGGERED EYE -> HEAD -> BODY), CLICKS & PICK-UP
+// 3b. INTERACTIVE ENVIRONMENT, DRAGGABLE BOXES / TEXT & 2D HITBOX PHYSICS
+// ---------------------------------------------------------------------------
+let playgroundWanted = true;
+const playground = new YulyaPlayground({
+  worldLayer,
+  hitboxCanvas,
+  emoteBadge,
+  callbacks: {
+    onJump: (vel) => {
+      squishSpring.impulse(-1.45 * bounceScale);
+      ahogeSpring.impulse(4.2 * bounceScale);
+      tailL1.impulse(-0.24 * bounceScale);
+      tailR1.impulse(0.24 * bounceScale);
+      if (vel > 5.0) {
+        setExpression('starry', 1.2);
+        burstSparkles(playground.x, playground.footY + 0.12);
+      }
+    },
+    onLand: (impact, lx, ly) => {
+      squishSpring.impulse(Math.min(2.4, 1.0 + impact * 1.35) * bounceScale);
+      headSquishSpring.impulse(Math.min(1.6, 0.55 + impact * 0.85) * bounceScale);
+      ahogeSpring.impulse(3.5 * impact * bounceScale);
+      tailL1.impulse(-0.26 * impact * bounceScale);
+      tailR1.impulse(0.26 * impact * bounceScale);
+      if (impact > 0.65) burstSparkles(lx, ly + 0.06);
+    },
+    onBounce: (bx, by) => {
+      squishSpring.impulse(-2.2 * bounceScale);
+      headSquishSpring.impulse(-1.1 * bounceScale);
+      ahogeSpring.impulse(6.8 * bounceScale);
+      eyeShineSpringY.impulse(-0.24 * bounceScale);
+      setExpression('starry', 1.4);
+      blushTarget = 0.65;
+      burstSparkles(bx, by + 0.10);
+    },
+    onHeadBump: (bx, by) => {
+      headSquishSpring.impulse(2.6 * bounceScale);
+      squishSpring.impulse(1.1 * bounceScale);
+      ahogeSpring.impulse(5.5 * bounceScale);
+      setExpression('surprised', 1.0);
+      burstSparkles(bx, by - 0.05);
+    },
+    onSit: () => {
+      squishSpring.impulse(1.15 * bounceScale);
+      ahogeSpring.impulse(2.4 * bounceScale);
+      if (targetExpr === 'relaxed' || targetExpr === 'surprised') {
+        setExpression('happy', 1.8);
+      }
+    },
+  },
+});
+
+// ---------------------------------------------------------------------------
+// 4. POINTER TRACKING (STAGGERED EYE -> HEAD -> BODY), CLICKS, PICK-UP & BOX DRAG
 // ---------------------------------------------------------------------------
 const mouseRaw = new THREE.Vector2(0, 0);
 const eyeSmooth = new THREE.Vector2(0, 0);
@@ -1274,12 +1347,27 @@ let pointerDown = false;
 let pickedUp = false;
 let downScreen = { x: 0, y: 0 };
 let grabOffset = { x: 0, y: 0 };
+let dragWorldX = 0;
+let dragWorldFootY = -1.2;
+let boxDown = null;
 let prevRootX = 0, prevRootY = 0;
 
 window.addEventListener('pointermove', (e) => {
   const nx = (e.clientX / window.innerWidth) * 2 - 1;
   const ny = -(e.clientY / window.innerHeight) * 2 + 1;
   mouseRaw.set(THREE.MathUtils.clamp(nx, -1, 1), THREE.MathUtils.clamp(ny, -1, 1));
+
+  if (boxDown) {
+    const moved = Math.hypot(e.clientX - boxDown.x, e.clientY - boxDown.y);
+    if (moved > 5 && !boxDown.dragged) {
+      boxDown.dragged = true;
+      playground.startDragBox(boxDown.box, boxDown.x, boxDown.y);
+    }
+    if (boxDown.dragged) {
+      playground.moveDragBox(e.clientX, e.clientY);
+    }
+    return;
+  }
 
   if (pointerDown) {
     const moved = Math.hypot(e.clientX - downScreen.x, e.clientY - downScreen.y);
@@ -1292,28 +1380,86 @@ window.addEventListener('pointermove', (e) => {
     if (pickedUp) {
       raycaster.setFromCamera(mouseRaw, camera);
       if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-        posXSpring.target = THREE.MathUtils.clamp(intersectPt.x - grabOffset.x, -1.5, 1.5);
-        posYSpring.target = THREE.MathUtils.clamp(intersectPt.y - grabOffset.y, 0.06, 1.05);
+        if (playground.enabled && camState.preset === 'playground') {
+          dragWorldX = intersectPt.x - grabOffset.x;
+          dragWorldFootY = (intersectPt.y - grabOffset.y) - 0.84 * chibiScale;
+        } else {
+          posXSpring.target = THREE.MathUtils.clamp(intersectPt.x - grabOffset.x, -1.5, 1.5);
+          posYSpring.target = THREE.MathUtils.clamp(intersectPt.y - grabOffset.y, 0.06, 1.05);
+        }
       }
     }
+    return;
+  }
+
+  // Hover highlight for interactive stage boxes
+  if (playground.enabled && camState.preset === 'playground') {
+    const hit = playground.hitTestBox(e.clientX, e.clientY);
+    playground.setHoveredBox(hit ? hit.box : null);
+    canvas.classList.toggle('box-hover', !!hit);
+  } else {
+    playground.setHoveredBox(null);
+    canvas.classList.remove('box-hover');
   }
 });
 
 canvas.addEventListener('pointerdown', (e) => {
+  if (playground.editingBox) playground.finishEditBox();
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(hitTargets);
-  if (hits.length === 0) return;
-  pointerDown = true;
-  pickedUp = false;
-  downScreen = { x: e.clientX, y: e.clientY };
-  if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-    grabOffset.x = intersectPt.x - chibiRoot.position.x;
-    grabOffset.y = intersectPt.y - chibiRoot.position.y;
+  if (hits.length > 0) {
+    pointerDown = true;
+    pickedUp = false;
+    downScreen = { x: e.clientX, y: e.clientY };
+    if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+      grabOffset.x = intersectPt.x - chibiRoot.position.x;
+      grabOffset.y = intersectPt.y - chibiRoot.position.y;
+      dragWorldX = playground.x;
+      dragWorldFootY = playground.footY;
+    }
+    return;
+  }
+
+  // Not clicking Yulya -> check interactive environment boxes or floor click-to-move!
+  if (playground.enabled && camState.preset === 'playground') {
+    const boxHit = playground.hitTestBox(e.clientX, e.clientY);
+    if (boxHit) {
+      if (boxHit.part === 'delete') {
+        playground.removeBox(boxHit.box);
+      } else {
+        boxDown = { box: boxHit.box, x: e.clientX, y: e.clientY, dragged: false };
+      }
+      return;
+    }
+    // Clicked open stage -> send Yulya walking/jumping toward click point!
+    const wp = playground.screenToWorld(e.clientX, e.clientY, camState);
+    playground.commandGoToWorldPoint(wp.x, wp.y);
+  }
+});
+
+canvas.addEventListener('dblclick', (e) => {
+  if (!playground.enabled || camState.preset !== 'playground') return;
+  const boxHit = playground.hitTestBox(e.clientX, e.clientY);
+  if (boxHit && boxHit.part === 'body') {
+    boxDown = null;
+    playground.endDragBox();
+    playground.startEditBox(boxHit.box);
   }
 });
 
 window.addEventListener('pointerup', (e) => {
+  if (boxDown) {
+    const bd = boxDown;
+    boxDown = null;
+    if (bd.dragged) {
+      playground.endDragBox();
+    } else {
+      playground.commandGoToBox(bd.box);
+    }
+    return;
+  }
+
   if (!pointerDown) return;
   const wasPicked = pickedUp;
   pointerDown = false;
@@ -1321,6 +1467,12 @@ window.addEventListener('pointerup', (e) => {
   canvas.classList.remove('picking');
 
   if (wasPicked) {
+    if (playground.enabled && camState.preset === 'playground') {
+      // Let gravity drop Yulya smoothly onto whichever box or floor is beneath her!
+      playground.showEmote('Whee! ✨', 1.0);
+      setExpression('surprised', 0.7);
+      return;
+    }
     posXSpring.target = 0;
     posYSpring.target = 0;
     squishSpring.impulse(2.4 * bounceScale);
@@ -1336,8 +1488,8 @@ window.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(hitTargets);
   if (hits.length === 0) return;
-  const localY = hits[0].point.y - chibiRoot.position.y;
-  const localX = hits[0].point.x - chibiRoot.position.x;
+  const localY = (hits[0].point.y - chibiRoot.position.y) / chibiScale;
+  const localX = (hits[0].point.x - chibiRoot.position.x) / chibiScale;
 
   if (localY > 0.34) {
     triggerHeadpat();
@@ -1349,12 +1501,16 @@ window.addEventListener('pointerup', (e) => {
     ahogeSpring.impulse(3.8 * bounceScale);
     burstSparkles(hits[0].point.x, hits[0].point.y + 0.1);
   } else {
-    posYSpring.impulse(3.2 * bounceScale);
+    if (playground.enabled && camState.preset === 'playground') {
+      playground.triggerJump(4.55);
+    } else {
+      posYSpring.impulse(3.2 * bounceScale);
+    }
     squishSpring.impulse(-1.4 * bounceScale);
     tailL1.impulse(-0.34 * bounceScale);
     tailR1.impulse(0.34 * bounceScale);
     setExpression('happy', 1.4);
-    burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.35);
+    burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.25);
   }
 });
 
@@ -1429,6 +1585,56 @@ eyeOpenSlider.addEventListener('input', (e) => {
   eyeOpenValEl.textContent = `${Math.round(v)}%`;
 });
 
+// Environment & Hitboxes UI Wiring
+togPlayground.onclick = () => {
+  playgroundWanted = !playgroundWanted;
+  togPlayground.classList.toggle('active', playgroundWanted);
+  togPlayground.textContent = playgroundWanted ? 'Boxes ON' : 'Boxes OFF';
+  if (playgroundWanted && camState.preset !== 'playground') {
+    setCameraPreset('playground');
+  } else {
+    playground.setEnabled(playgroundWanted && camState.preset === 'playground');
+  }
+};
+togAI.onclick = () => {
+  const next = !playground.autoExplore;
+  playground.setAutoExplore(next);
+  togAI.classList.toggle('active', next);
+};
+togHitboxes.onclick = () => {
+  const next = !playground.showHitboxes;
+  playground.setShowHitboxes(next);
+  togHitboxes.classList.toggle('active', next);
+};
+document.getElementById('btn-jump-now').onclick = () => {
+  if (playground.enabled && camState.preset === 'playground') {
+    playground.triggerJump(4.7);
+  } else {
+    posYSpring.impulse(3.4 * bounceScale);
+  }
+};
+document.getElementById('btn-add-box').onclick = () => {
+  if (!playgroundWanted || camState.preset !== 'playground') {
+    playgroundWanted = true;
+    togPlayground.classList.add('active');
+    togPlayground.textContent = 'Boxes ON';
+    setCameraPreset('playground');
+  }
+  playground.spawnBox('solid');
+};
+document.getElementById('btn-add-text').onclick = () => {
+  if (!playgroundWanted || camState.preset !== 'playground') {
+    playgroundWanted = true;
+    togPlayground.classList.add('active');
+    togPlayground.textContent = 'Boxes ON';
+    setCameraPreset('playground');
+  }
+  playground.spawnBox('text');
+};
+document.getElementById('btn-reset-world').onclick = () => {
+  playground.resetLayout();
+};
+
 document.getElementById('btn-reset').onclick = () => {
   pickedUp = false;
   btnPickup.classList.remove('active');
@@ -1436,6 +1642,9 @@ document.getElementById('btn-reset').onclick = () => {
   mouseTrackEnabled = true; togMouse.classList.add('active');
   autoBlinkEnabled = true; togBlink.classList.add('active');
   extraBlushEnabled = false; togBlush.classList.remove('active');
+  playgroundWanted = true; togPlayground.classList.add('active'); togPlayground.textContent = 'Boxes ON';
+  playground.setAutoExplore(true); togAI.classList.add('active');
+  playground.setShowHitboxes(false); togHitboxes.classList.remove('active');
   manualTurnDeg = 0; turnSlider.value = '0'; turnValEl.textContent = '0°';
   manualEyeOpen = 1; eyeOpenSlider.value = '100'; eyeOpenValEl.textContent = '100%';
   bounceScale = 1; bounceSlider.value = '100'; bounceValEl.textContent = '100%';
@@ -1443,7 +1652,8 @@ document.getElementById('btn-reset').onclick = () => {
   mouseRaw.set(0, 0);
   setMode('idle');
   setExpression('relaxed', 0);
-  setCameraPreset('full');
+  setCameraPreset('playground');
+  playground.resetLayout();
 };
 
 let debugBlinkOverride = null;
@@ -1500,12 +1710,17 @@ window.__chibiDebug = {
     camera.position.set(camState.x, camState.y, camState.z);
     camera.lookAt(camState.x, camState.y, 0);
   },
+  playground,
   getRigState: () => ({
     gpuRenderer,
     fps: Math.round(smoothedFps),
     mode: activeMode,
     expr: targetExpr,
     pickedUp,
+    pgState: playground.state,
+    pgOnPlatform: playground.onPlatform ? playground.onPlatform.id : null,
+    pgBoxCount: playground.boxes.length,
+    showHitboxes: playground.showHitboxes,
     bodyX: +torsoWarpUniforms.uBodyX.value.toFixed(3),
     bodyY: +torsoWarpUniforms.uBodyY.value.toFixed(3),
     headAngleX: +headWarpUniforms.uAngleX.value.toFixed(3),
@@ -1567,15 +1782,33 @@ function animate() {
   tailL1.impulse((-hvx * 0.032 + hvy * 0.008) * bounceScale);
   tailR1.impulse((-hvx * 0.034 - hvy * 0.008) * bounceScale);
 
-  // Pick-Up / Drop root springs
-  const rx = posXSpring.step(dt);
-  const ry = Math.max(0, posYSpring.step(dt));
+  // Pick-Up / Drop root springs + 2D Hitbox Playground Physics Step!
+  const pgActive = playground.enabled && camState.preset === 'playground';
+  const targetScale = pgActive ? 0.66 : 1.0;
+  chibiScale += (targetScale - chibiScale) * (debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 10.0));
+  chibiRoot.scale.setScalar(chibiScale);
+
+  const pgState = pgActive
+    ? playground.step(dt, camState, {
+        pickedUp,
+        dragWorldX,
+        dragWorldFootY,
+        activeMode,
+        chibiScale,
+        frozen: debugTimeOverride !== null,
+      })
+    : null;
+
+  const rx = pgState ? pgState.x : posXSpring.step(dt);
+  const ry = pgState ? pgState.footY : Math.max(0, posYSpring.step(dt));
   const rvx = (rx - prevRootX) / Math.max(dt, 0.008);
   const rvy = (ry - prevRootY) / Math.max(dt, 0.008);
   prevRootX = rx; prevRootY = ry;
 
   // Compute Action/Mood baseline poses (including true 2-joint elbow/wrist & 2-bone walk knee/ankle!)
   let hopY = 0;
+  let sitDropY = 0;
+  let legFaceSign = 1;
   let armLBaseRot = Math.sin(t * 2.15) * 0.06;
   let armRBaseRot = -Math.sin(t * 2.15) * 0.06;
   let elbowLTarget = 0.06 + Math.sin(t * 2.15) * 0.04;
@@ -1626,6 +1859,98 @@ function animate() {
     modeTilt = THREE.MathUtils.clamp(-rvx * 0.08, -0.18, 0.18);
     tailL1.impulse((-rvx * 0.05 + rvy * 0.015) * bounceScale);
     tailR1.impulse((-rvx * 0.05 - rvy * 0.015) * bounceScale);
+  } else if (pgState && (pgState.state === 'JUMP' || pgState.state === 'FALL')) {
+    // Dynamic 2D Platformer Jump / Fall / Bounce-Pad Mid-Air Pose!
+    forceUngrounded = true;
+    const rising = pgState.vy > 0.15;
+    const f = pgState.facing;
+    legLMode = 'hop_lift';
+    legRMode = 'hop_lift';
+    squishSpring.target = rising ? -0.14 * bounceScale : 0.06 * bounceScale;
+    useWaveArmL = rising && pgState.vy > 2.4;
+    useWaveArmR = rising && pgState.vy > 2.4;
+    if (useWaveArmL) {
+      armLBaseRot = -0.36;
+      armRBaseRot =  0.36;
+      waveHandLRot =  0.36;
+      waveHandRRot = -0.36;
+    } else {
+      armLBaseRot = rising ? -0.58 : -0.34 + Math.sin(t * 9.0) * 0.12;
+      armRBaseRot = rising ?  0.58 :  0.34 - Math.sin(t * 9.0) * 0.12;
+      elbowLTarget = 0.24;
+      elbowRTarget = 0.24;
+    }
+    legLRot = rising ? 0.18 : 0.12 + Math.sin(t * 10.0) * 0.10;
+    legRRot = rising ? -0.18 : -0.12 - Math.sin(t * 10.0) * 0.10;
+    legLStrideX =  10 * PX;
+    legRStrideX = -10 * PX;
+    legLLift = rising ? 0.045 : 0.025;
+    legRLift = rising ? 0.045 : 0.025;
+    modeTurnYaw = f * 0.34;
+    modeBodyX = f * 0.18;
+    modeTilt = -f * 0.06;
+    tailL1.impulse((-pgState.vx * 0.022 + pgState.vy * 0.014) * bounceScale);
+    tailR1.impulse((-pgState.vx * 0.022 - pgState.vy * 0.014) * bounceScale);
+  } else if (activeMode === 'sit' || (pgState && pgState.state === 'SIT')) {
+    // Cozy Sitting Pose on Box / Text Card Edge with Cute Alternating Dangling Boot Swings!
+    forceUngrounded = true;
+    sitDropY = -0.25;
+    const kick = Math.sin(t * 4.2);
+    legLMode = 'hop_lift';
+    legRMode = 'hop_lift';
+    legLRot =  0.16 + kick * 0.24;
+    legRRot = -0.16 + kick * 0.24;
+    legLStrideX =  14 * PX;
+    legRStrideX = -14 * PX;
+    legLLift = 0.032 + Math.max(0, kick) * 0.022;
+    legRLift = 0.032 + Math.max(0, -kick) * 0.022;
+    armLBaseRot =  0.16 + Math.sin(t * 2.0) * 0.04;
+    armRBaseRot = -0.16 - Math.sin(t * 2.0) * 0.04;
+    elbowLTarget = 0.32;
+    elbowRTarget = 0.32;
+    wristLTarget = 0.12;
+    wristRTarget = -0.12;
+    squishSpring.target = (0.07 + Math.sin(t * 2.2) * 0.03) * bounceScale;
+    modeTilt = Math.sin(t * 1.45) * 0.055;
+    modeBodyZ = Math.sin(t * 1.45) * 0.14;
+  } else if (pgState && pgState.state === 'WALK') {
+    // Live Playground Walking (Left OR Right across Floor, Boxes & Text Cards!)
+    forceUngrounded = true;
+    const f = pgState.facing;
+    legFaceSign = f;
+    const wPh = t * 6.2;
+    const sL = Math.sin(wPh);
+    const cL = Math.cos(wPh);
+    const sR = -sL;
+    const cR = -cL;
+    const bob = Math.abs(cL);
+    hopY = bob * 0.044 * bounceScale;
+    squishSpring.target = (0.07 - bob * 0.13) * bounceScale;
+
+    legLMode = cL > 0.18 ? 'walk_lift' : 'walk_step';
+    legRMode = cR > 0.18 ? 'walk_lift' : 'walk_step';
+    legLRot = f * ((legLMode === 'walk_lift') ? (0.04 + sL * 0.26) : (sL * 0.34));
+    legRRot = f * ((legRMode === 'walk_lift') ? (0.04 + sR * 0.26) : (sR * 0.34));
+    legLLift = Math.max(0, cL) * 0.036;
+    legRLift = Math.max(0, cR) * 0.036;
+    legLStrideX = f * (20 * PX + sL * 0.032);
+    legRStrideX = f * (-18 * PX + sR * 0.032);
+    legLScale = f > 0 ? 1.02 : 0.94;
+    legRScale = f > 0 ? 0.94 : 1.02;
+    legLOrder = f > 0 ? 2 : 1;
+    legROrder = f > 0 ? 1 : 2;
+
+    armLBaseRot = -0.10 - f * sL * 0.40;
+    armRBaseRot =  0.10 - f * sR * 0.36;
+    elbowLTarget = 0.24 + Math.max(0, -sL) * 0.30;
+    elbowRTarget = 0.24 + Math.max(0, -sR) * 0.30;
+    wristLTarget = -f * sL * 0.16;
+    wristRTarget = -f * sR * 0.16;
+
+    modeTurnYaw = f * (0.48 + sL * 0.08);
+    modeBodyX = f * (0.18 + sL * 0.12);
+    modeBodyZ = f * (0.12 + sL * 0.10);
+    modeTilt = -f * (0.04 + sL * 0.045);
   } else if (activeMode === 'hop') {
     const ph = (t * 2.6) % 1.0;
     const air = Math.sin(ph * Math.PI);
@@ -1785,12 +2110,19 @@ function animate() {
     modeTilt = Math.sin(t * 1.2) * 0.025;
   }
 
-  // Root placement & studio shadow scaling
-  chibiRoot.position.set(rx, ry + hopY, 0);
-  const lift = ry + hopY;
-  shadowMesh.position.x = rx;
-  const shScale = Math.max(0.45, 1.0 - lift * 0.42);
-  shadowMesh.scale.set(shScale, shScale, 1);
+  // Root placement & studio shadow scaling (synced to Playground platform surfaces when active!)
+  if (pgState) {
+    chibiRoot.position.set(pgState.x, pgState.footY + (0.84 + hopY + sitDropY) * chibiScale, 0);
+    shadowMesh.position.set(pgState.x, pgState.shadowY + 0.005, 0);
+    const shScale = Math.max(0.36, 1.0 - pgState.heightAboveShadow * 0.46) * chibiScale * (pgState.state === 'SIT' ? 0.86 : 1.0);
+    shadowMesh.scale.set(shScale, shScale, 1);
+  } else {
+    chibiRoot.position.set(rx, ry + hopY + sitDropY, 0);
+    const lift = ry + hopY;
+    shadowMesh.position.set(rx, -0.84, 0);
+    const shScale = Math.max(0.45, 1.0 - lift * 0.42);
+    shadowMesh.scale.set(shScale, shScale, 1);
+  }
 
   // Step all springs (2-stage cascaded twin-tails!)
   const sq = squishSpring.step(dt);
@@ -1917,8 +2249,8 @@ function animate() {
   const turnStanceX = activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + legLStrideX + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + legLLift, 0);
   legRBone.position.set(LEG_R_BASE.x + legRStrideX + turnStanceX * (turnYaw < 0 ? 0.5 : 1.1), LEG_R_BASE.y + legRLift, 0);
-  legLBone.scale.set(legLScale, legLScale, 1);
-  legRBone.scale.set(legRScale, legRScale, 1);
+  legLBone.scale.set(legLScale * legFaceSign, legLScale, 1);
+  legRBone.scale.set(legRScale * legFaceSign, legRScale, 1);
   matLegL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14;
   matLegR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14;
   legLBone.rotation.z += (legLRot - legLBone.rotation.z) * jLerp;
@@ -2125,4 +2457,5 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  playground.resize();
 });

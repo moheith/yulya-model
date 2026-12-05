@@ -1,0 +1,1062 @@
+import * as THREE from 'three';
+
+const FOV_HALF_TAN = Math.tan(THREE.MathUtils.degToRad(26) * 0.5);
+
+const DEFAULT_BOXES = [
+  { id: 'box-step',   kind: 'solid',  tag: 'SOLID BOX',      text: 'Step Block',          xPct: 0.16, yPct: 0.78, w: 158, h: 58 },
+  { id: 'box-bounce', kind: 'bounce', tag: 'TRAMPOLINE',     text: 'Bounce Pad ↑',        xPct: 0.21, yPct: 0.55, w: 156, h: 54 },
+  { id: 'box-text',   kind: 'text',   tag: 'EDITABLE TEXT',  text: "Hello, I'm Yulya! ✨", xPct: 0.56, yPct: 0.63, w: 262, h: 64 },
+  { id: 'box-sit',    kind: 'sit',    tag: 'COZY BENCH',     text: 'Sit Here ☕',          xPct: 0.84, yPct: 0.77, w: 164, h: 58 },
+  { id: 'box-top',    kind: 'oneway', tag: 'FLOATING SHELF', text: 'Unit 7 Playground',   xPct: 0.57, yPct: 0.35, w: 218, h: 52 },
+];
+
+const CUSTOM_TEXTS = [
+  'Boop me! ♪',
+  'Chibi Parkour',
+  'Comfy Spot ♡',
+  'Jump Here!',
+  'Lavender Cloud',
+];
+
+export class YulyaPlayground {
+  constructor({ worldLayer, hitboxCanvas, emoteBadge, callbacks }) {
+    this.worldLayer = worldLayer;
+    this.hitboxCanvas = hitboxCanvas;
+    this.hctx = hitboxCanvas.getContext('2d');
+    this.emoteBadge = emoteBadge;
+    this.cb = callbacks;
+
+    this.enabled = true;
+    this.autoExplore = true;
+    this.showHitboxes = false;
+
+    // Platform items (DOM boxes + optional passive UI card)
+    this.boxes = [];
+    this.nextId = 1;
+    this.hoveredBox = null;
+    this.draggingBox = null;
+    this.dragBoxOffset = { x: 0, y: 0 };
+    this.editingBox = null;
+
+    // Floor line element
+    this.floorLineEl = document.createElement('div');
+    this.floorLineEl.className = 'stage-floor-line';
+    this.worldLayer.appendChild(this.floorLineEl);
+
+    // Character 2D Physics State (in Three.js z=0 world coords)
+    // `x` = center X, `footY` = exact boot sole Y
+    this.x = -0.35;
+    this.footY = -1.20;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = 1; // +1 right, -1 left
+    this.grounded = true;
+    this.onPlatform = null; // platform object or null (floor)
+    this.ignoreOneWayTimer = 0;
+    this.coyoteTimer = 0;
+    this.jumpCooldown = 0;
+
+    // FSM State: 'IDLE' | 'WALK' | 'JUMP' | 'FALL' | 'SIT' | 'PICKED'
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+    this.sitEdgeDir = 0; // -1 left edge, +1 right edge, 0 center
+
+    // Emote bubble timer
+    this.emoteTimer = 0;
+    this.emoteText = '';
+
+    // Autonomous Shimeji AI planner
+    this.ai = {
+      goal: 'idle',       // 'idle' | 'walk_to' | 'sit' | 'jump_to' | 'celebrate'
+      timer: 1.6,
+      targetX: 0,
+      targetBoxId: null,
+      wantSit: false,
+      userCommanded: false,
+    };
+
+    // Keyboard state
+    this.keys = { left: false, right: false, up: false, down: false, jumpPressed: false };
+    this._bindKeyboard();
+
+    // Cached world bounds updated every frame from camera
+    this.bounds = { left: -2.4, right: 1.9, floorY: -1.22, topY: 1.75 };
+    this.lastCam = { x: 0.40, y: 0.22, z: 7.5 };
+    this.chibiScale = 0.68;
+
+    this.resetLayout();
+    this.resize();
+  }
+
+  _bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      if (this.editingBox) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.isContentEditable)) return;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keys.down = true;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (!this.keys.up) this.keys.jumpPressed = true;
+        this.keys.up = true;
+        if (this.enabled && e.code === 'Space') e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keys.down = false;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.keys.up = false;
+    });
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.hitboxCanvas.width = Math.round(window.innerWidth * dpr);
+    this.hitboxCanvas.height = Math.round(window.innerHeight * dpr);
+    this.hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._layoutFloorLine();
+    // Keep boxes cleanly inside viewport on resize
+    const maxRight = Math.max(360, window.innerWidth - 310);
+    const maxBot = Math.max(260, window.innerHeight - 66);
+    for (const b of this.boxes) {
+      b.px = THREE.MathUtils.clamp(b.px, 28, Math.max(28, maxRight - b.w));
+      b.py = THREE.MathUtils.clamp(b.py, 92, Math.max(92, maxBot - b.h));
+      this._applyBoxDOM(b);
+    }
+  }
+
+  _layoutFloorLine() {
+    this.floorLineEl.style.top = `${window.innerHeight - 56}px`;
+  }
+
+  setEnabled(on) {
+    this.enabled = on;
+    this.worldLayer.classList.toggle('hidden', !on);
+    if (!on) {
+      this.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      this.hideEmote();
+    }
+  }
+
+  setAutoExplore(on) {
+    this.autoExplore = on;
+    if (on) {
+      this.ai.timer = 0.6;
+      this.ai.userCommanded = false;
+    }
+  }
+
+  setShowHitboxes(on) {
+    this.showHitboxes = on;
+    if (!on) this.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  }
+
+  showEmote(text, dur = 1.6) {
+    this.emoteText = text;
+    this.emoteTimer = dur;
+    this.emoteBadge.textContent = text;
+    this.emoteBadge.classList.add('show');
+  }
+
+  hideEmote() {
+    this.emoteTimer = 0;
+    this.emoteBadge.classList.remove('show');
+  }
+
+  screenToWorld(px, py, cam = this.lastCam) {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const hHalf = cam.z * FOV_HALF_TAN;
+    const wHalf = hHalf * (W / H);
+    return {
+      x: cam.x + ((px / W) * 2 - 1) * wHalf,
+      y: cam.y + (1 - (py / H) * 2) * hHalf,
+    };
+  }
+
+  worldToScreen(wx, wy, cam = this.lastCam) {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const hHalf = cam.z * FOV_HALF_TAN;
+    const wHalf = hHalf * (W / H);
+    return {
+      x: ((wx - cam.x) / wHalf + 1) * 0.5 * W,
+      y: (1 - (wy - cam.y) / hHalf) * 0.5 * H,
+    };
+  }
+
+  resetLayout() {
+    for (const b of this.boxes) b.el.remove();
+    this.boxes = [];
+    const playLeft = 36;
+    const playRight = Math.max(460, window.innerWidth - 318);
+    const playW = playRight - playLeft;
+    const playTop = 104;
+    const playBot = Math.max(360, window.innerHeight - 62);
+    const playH = playBot - playTop;
+
+    for (const spec of DEFAULT_BOXES) {
+      const cx = playLeft + playW * spec.xPct;
+      const cy = playTop + playH * spec.yPct;
+      this._createBox({
+        id: spec.id,
+        kind: spec.kind,
+        tag: spec.tag,
+        text: spec.text,
+        px: Math.round(cx - spec.w * 0.5),
+        py: Math.round(cy - spec.h * 0.5),
+        w: spec.w,
+        h: spec.h,
+      });
+    }
+    this._layoutFloorLine();
+    // Place Yulya safely on the floor in the open stage lane (clear of text cards!)
+    const floorW = this.screenToWorld(playLeft + playW * 0.36, window.innerHeight - 56);
+    this.x = floorW.x;
+    this.footY = floorW.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.grounded = true;
+    this.onPlatform = null;
+    this.state = 'IDLE';
+    this.ai.timer = 1.2;
+    this.ai.goal = 'idle';
+    this.ai.userCommanded = false;
+  }
+
+  spawnBox(kind = 'solid') {
+    const playLeft = 56;
+    const playRight = Math.max(460, window.innerWidth - 332);
+    const playW = playRight - playLeft;
+    const isText = kind === 'text';
+    const w = isText ? 210 : 150;
+    const h = isText ? 58 : 54;
+    // Try up to 18 candidate positions to find a clean non-overlapping spot on the stage!
+    let px = Math.round(playLeft + playW * 0.35);
+    let py = Math.round(180);
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const cx = Math.round(playLeft + Math.random() * Math.max(60, playW - w));
+      const cy = Math.round(130 + Math.random() * Math.max(120, window.innerHeight - 250 - h));
+      const pad = 18;
+      const overlaps = this.boxes.some((o) =>
+        cx < o.px + o.w + pad && cx + w + pad > o.px && cy < o.py + o.h + pad && cy + h + pad > o.py
+      );
+      px = cx; py = cy;
+      if (!overlaps) break;
+    }
+    const text = isText
+      ? CUSTOM_TEXTS[(this.nextId - 1) % CUSTOM_TEXTS.length]
+      : `Box #${this.nextId}`;
+    const b = this._createBox({
+      id: `custom-${this.nextId++}`,
+      kind: isText ? 'text' : 'solid',
+      tag: isText ? 'CUSTOM TEXT' : 'DRAGGABLE BOX',
+      text,
+      px,
+      py,
+      w,
+      h,
+    });
+    b.springVel = 160;
+    this.showEmote(isText ? 'New Text! ✨' : 'New Box! 📦', 1.4);
+    return b;
+  }
+
+  _createBox(cfg) {
+    const el = document.createElement('div');
+    el.className = `stage-box kind-${cfg.kind}`;
+    el.dataset.boxId = cfg.id;
+
+    const tagEl = document.createElement('div');
+    tagEl.className = 'box-tag';
+    tagEl.textContent = cfg.tag;
+
+    const textEl = document.createElement('div');
+    textEl.className = 'box-text';
+    textEl.textContent = cfg.text;
+
+    const delEl = document.createElement('div');
+    delEl.className = 'box-del';
+    delEl.textContent = '×';
+    delEl.title = 'Remove platform';
+
+    el.appendChild(tagEl);
+    el.appendChild(textEl);
+    el.appendChild(delEl);
+    this.worldLayer.appendChild(el);
+
+    const box = {
+      id: cfg.id,
+      kind: cfg.kind,
+      tag: cfg.tag,
+      el,
+      textEl,
+      delEl,
+      px: cfg.px,
+      py: cfg.py,
+      w: cfg.w,
+      h: cfg.h,
+      springY: 0,
+      springVel: 0,
+      prevWorldX: 0,
+      prevWorldTop: 0,
+      worldRect: { left: 0, right: 0, top: 0, bottom: 0, cx: 0, cy: 0, w: 0, h: 0 },
+    };
+    this._applyBoxDOM(box);
+    this.boxes.push(box);
+    return box;
+  }
+
+  _applyBoxDOM(b) {
+    b.el.style.left = `${Math.round(b.px)}px`;
+    b.el.style.top = `${Math.round(b.py)}px`;
+    b.el.style.minWidth = `${b.w}px`;
+    b.el.style.minHeight = `${b.h}px`;
+    b.el.style.transform = `translate3d(0, ${b.springY.toFixed(2)}px, 0)`;
+  }
+
+  removeBox(box) {
+    if (this.onPlatform && this.onPlatform.id === box.id) {
+      this.onPlatform = null;
+      this.grounded = false;
+      if (this.state === 'SIT') this.state = 'FALL';
+    }
+    box.el.remove();
+    this.boxes = this.boxes.filter((x) => x.id !== box.id);
+  }
+
+  // Hit-test screen coordinates against stage boxes (used by main.js canvas pointer handler!)
+  hitTestBox(clientX, clientY) {
+    if (!this.enabled) return null;
+    for (let i = this.boxes.length - 1; i >= 0; i--) {
+      const b = this.boxes[i];
+      const delR = b.delEl.getBoundingClientRect();
+      if (clientX >= delR.left - 4 && clientX <= delR.right + 4 && clientY >= delR.top - 4 && clientY <= delR.bottom + 4) {
+        return { box: b, part: 'delete' };
+      }
+      const r = b.el.getBoundingClientRect();
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return { box: b, part: 'body' };
+      }
+    }
+    return null;
+  }
+
+  setHoveredBox(box) {
+    if (this.hoveredBox && this.hoveredBox !== box) {
+      this.hoveredBox.el.classList.remove('hovered');
+    }
+    this.hoveredBox = box;
+    if (box) box.el.classList.add('hovered');
+  }
+
+  startEditBox(box) {
+    if (this.editingBox) this.finishEditBox();
+    this.editingBox = box;
+    box.el.classList.add('editing');
+    box.textEl.contentEditable = 'true';
+    box.textEl.focus();
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(box.textEl);
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    const onBlur = () => {
+      box.textEl.removeEventListener('blur', onBlur);
+      box.textEl.removeEventListener('keydown', onKey);
+      this.finishEditBox();
+    };
+    const onKey = (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        box.textEl.blur();
+      }
+    };
+    box.textEl.addEventListener('blur', onBlur);
+    box.textEl.addEventListener('keydown', onKey);
+  }
+
+  finishEditBox() {
+    if (!this.editingBox) return;
+    const box = this.editingBox;
+    box.textEl.contentEditable = 'false';
+    box.el.classList.remove('editing');
+    const r = box.el.getBoundingClientRect();
+    box.w = Math.round(r.width);
+    box.h = Math.round(r.height);
+    this.editingBox = null;
+  }
+
+  startDragBox(box, clientX, clientY) {
+    this.draggingBox = box;
+    this.dragBoxOffset.x = clientX - box.px;
+    this.dragBoxOffset.y = clientY - box.py;
+    box.el.classList.add('dragging');
+  }
+
+  moveDragBox(clientX, clientY) {
+    if (!this.draggingBox) return;
+    const b = this.draggingBox;
+    const oldPx = b.px;
+    const oldPy = b.py;
+    const maxRight = Math.max(360, window.innerWidth - 310);
+    const maxBot = Math.max(260, window.innerHeight - 66);
+    b.px = THREE.MathUtils.clamp(clientX - this.dragBoxOffset.x, 16, Math.max(16, maxRight - b.w));
+    b.py = THREE.MathUtils.clamp(clientY - this.dragBoxOffset.y, 72, Math.max(72, maxBot - b.h));
+    this._applyBoxDOM(b);
+
+    // If Yulya is standing or sitting on this box, carry her smoothly along with it!
+    if (this.onPlatform && this.onPlatform.id === b.id && this.state !== 'PICKED') {
+      const p0 = this.screenToWorld(oldPx, oldPy);
+      const p1 = this.screenToWorld(b.px, b.py);
+      this.x += (p1.x - p0.x);
+      this.footY += (p1.y - p0.y);
+    }
+  }
+
+  endDragBox() {
+    if (!this.draggingBox) return;
+    this.draggingBox.el.classList.remove('dragging');
+    this.draggingBox = null;
+  }
+
+  // Send Yulya directly to a box (when user clicks a box) or floor point!
+  commandGoToBox(box) {
+    if (!this.enabled) return;
+    this.ai.goal = 'jump_to';
+    this.ai.targetBoxId = box.id;
+    this.ai.targetX = box.worldRect.cx;
+    this.ai.wantSit = box.kind === 'sit' || box.kind === 'text';
+    this.ai.timer = 7.0;
+    this.ai.userCommanded = true;
+    if (this.state === 'SIT') {
+      this.state = 'IDLE';
+    }
+    this.showEmote(box.kind === 'bounce' ? 'Boing! ↑' : box.kind === 'sit' ? 'Sit! ☕' : 'Coming! ♪', 1.2);
+  }
+
+  commandGoToWorldPoint(wx, wy) {
+    if (!this.enabled) return;
+    this.ai.goal = 'walk_to';
+    this.ai.targetBoxId = null;
+    this.ai.targetX = THREE.MathUtils.clamp(wx, this.bounds.left + 0.25, this.bounds.right - 0.25);
+    this.ai.wantSit = false;
+    this.ai.timer = 5.0;
+    this.ai.userCommanded = true;
+    if (this.state === 'SIT') this.state = 'IDLE';
+    // If clicked significantly above Yulya, trigger an eager hop toward it!
+    if (wy > this.footY + 0.65 && this.grounded) {
+      this.triggerJump();
+    }
+  }
+
+  triggerJump(vel = 4.55) {
+    if (!this.enabled) return;
+    if (this.state === 'SIT') this.state = 'IDLE';
+    this.vy = vel;
+    this.grounded = false;
+    this.onPlatform = null;
+    this.state = 'JUMP';
+    this.coyoteTimer = 0;
+    this.jumpCooldown = 0.24;
+    this.cb.onJump?.(vel);
+  }
+
+  triggerSitNow() {
+    if (!this.enabled) return;
+    // If on a platform or floor, sit right here; if on floor and a cozy bench exists nearby, hop onto it or sit!
+    this.vx = 0;
+    this.vy = 0;
+    this.state = 'SIT';
+    this.stateTimer = 0;
+    this.ai.goal = 'sit';
+    this.ai.timer = 6.0;
+    this.sitEdgeDir = 0;
+    this.showEmote('Comfy ♡', 1.5);
+    this.cb.onSit?.();
+  }
+
+  // Place Yulya directly on top of a named box (helpful for QA & scripted demos!)
+  snapToBox(boxId, sit = false) {
+    this.syncPlatforms(this.lastCam, 0.016);
+    const b = this.boxes.find((item) => item.id === boxId);
+    if (!b) return false;
+    this.x = b.worldRect.cx;
+    this.footY = b.worldRect.top;
+    this.vx = 0;
+    this.vy = 0;
+    this.grounded = true;
+    this.onPlatform = b;
+    this.state = sit ? 'SIT' : 'IDLE';
+    this.stateTimer = 0;
+    this.ai.goal = sit ? 'sit' : 'idle';
+    this.ai.timer = 6.0;
+    if (sit) this.showEmote('Comfy ♡', 2.0);
+    return true;
+  }
+
+  // Sync every DOM box's live bounding rect + passive `.title-block` into Three.js world-space AABBs!
+  syncPlatforms(cam, dt) {
+    this.lastCam = { x: cam.x, y: cam.y, z: cam.z };
+
+    // Playable world bounds
+    const bTL = this.screenToWorld(28, 76, cam);
+    const bBR = this.screenToWorld(Math.max(360, window.innerWidth - 310), window.innerHeight - 56, cam);
+    this.bounds.left = bTL.x;
+    this.bounds.right = bBR.x;
+    this.bounds.floorY = bBR.y;
+    this.bounds.topY = bTL.y;
+
+    const allPlats = [];
+    for (const b of this.boxes) {
+      // Step spring dip animation on each box (reacts when Yulya lands or head-bumps!)
+      const acc = -b.springY * 260 - b.springVel * 18;
+      b.springVel += acc * dt;
+      b.springY += b.springVel * dt;
+      if (Math.abs(b.springY) < 0.04 && Math.abs(b.springVel) < 0.4) {
+        b.springY = 0; b.springVel = 0;
+      }
+      this._applyBoxDOM(b);
+
+      const r = b.el.getBoundingClientRect();
+      b.w = r.width;
+      b.h = r.height;
+      const tl = this.screenToWorld(r.left, r.top, cam);
+      const br = this.screenToWorld(r.right, r.bottom, cam);
+      b.worldRect = {
+        left: tl.x,
+        right: br.x,
+        top: tl.y,
+        bottom: br.y,
+        cx: (tl.x + br.x) * 0.5,
+        cy: (tl.y + br.y) * 0.5,
+        w: br.x - tl.x,
+        h: tl.y - br.y,
+      };
+      const isActive = this.onPlatform && this.onPlatform.id === b.id;
+      b.el.classList.toggle('active-contact', !!isActive);
+      allPlats.push(b);
+    }
+
+    // Also include the top-left `.title-block` card as a passive one-way platform if Yulya bounces/drops onto it!
+    const titleEl = document.querySelector('.title-block');
+    if (titleEl) {
+      const r = titleEl.getBoundingClientRect();
+      const tl = this.screenToWorld(r.left, r.top, cam);
+      const br = this.screenToWorld(r.right, r.bottom, cam);
+      allPlats.push({
+        id: 'ui-title-block',
+        kind: 'oneway',
+        el: titleEl,
+        springY: 0,
+        springVel: 0,
+        worldRect: {
+          left: tl.x,
+          right: br.x,
+          top: tl.y,
+          bottom: br.y,
+          cx: (tl.x + br.x) * 0.5,
+          cy: (tl.y + br.y) * 0.5,
+          w: br.x - tl.x,
+          h: tl.y - br.y,
+        },
+      });
+    }
+    return allPlats;
+  }
+
+  _pickNextAIGoal(plats) {
+    this.ai.userCommanded = false;
+    const roll = Math.random();
+    const stageBoxes = this.boxes;
+
+    if (this.onPlatform && this.state !== 'SIT' && roll < 0.36) {
+      // Sit right on the current box or text card and swing boots!
+      this.state = 'SIT';
+      this.stateTimer = 0;
+      this.vx = 0;
+      this.ai.goal = 'sit';
+      this.ai.timer = 3.8 + Math.random() * 2.8;
+      this.showEmote(Math.random() < 0.5 ? '♪' : 'Comfy ♡', 1.6);
+      this.cb.onSit?.();
+      return;
+    }
+
+    if (stageBoxes.length > 0 && roll < 0.78) {
+      // Pick a different box/text card to walk & jump onto!
+      const candidates = stageBoxes.filter((b) => !this.onPlatform || b.id !== this.onPlatform.id);
+      const pick = candidates[Math.floor(Math.random() * candidates.length)] || stageBoxes[0];
+      this.ai.goal = 'jump_to';
+      this.ai.targetBoxId = pick.id;
+      this.ai.targetX = pick.worldRect.cx + (Math.random() - 0.5) * pick.worldRect.w * 0.42;
+      this.ai.wantSit = pick.kind === 'sit' || (pick.kind === 'text' && Math.random() < 0.55);
+      this.ai.timer = 5.5 + Math.random() * 2.0;
+      if (this.state === 'SIT') this.state = 'IDLE';
+      return;
+    }
+
+    if (roll < 0.90) {
+      // Stroll across the floor or current platform
+      this.ai.goal = 'walk_to';
+      this.ai.targetBoxId = null;
+      this.ai.wantSit = false;
+      this.ai.targetX = THREE.MathUtils.lerp(this.bounds.left + 0.4, this.bounds.right - 0.4, Math.random());
+      this.ai.timer = 3.2 + Math.random() * 1.8;
+      if (this.state === 'SIT') this.state = 'IDLE';
+      return;
+    }
+
+    // Brief cute idle breather
+    this.ai.goal = 'idle';
+    this.ai.timer = 1.6 + Math.random() * 1.5;
+    this.vx = 0;
+    if (this.state === 'SIT') this.state = 'IDLE';
+  }
+
+  // Main 60 FPS Physics + Collision + Shimeji AI Step!
+  step(dt, cam, { pickedUp, dragWorldX, dragWorldFootY, activeMode, chibiScale, frozen }) {
+    this.chibiScale = chibiScale;
+    const plats = this.syncPlatforms(cam, dt);
+    if (!this.enabled) return null;
+
+    const bodyHalfW = 0.23 * chibiScale;
+    const bodyH = 1.56 * chibiScale;
+    const footHalfW = 0.16 * chibiScale;
+
+    if (this.emoteTimer > 0) {
+      this.emoteTimer -= dt;
+      if (this.emoteTimer <= 0) this.hideEmote();
+    }
+
+    if (this.ignoreOneWayTimer > 0) this.ignoreOneWayTimer -= dt;
+    if (this.jumpCooldown > 0) this.jumpCooldown -= dt;
+    this.stateTimer += dt;
+
+    // 1. If user is dragging Yulya -> follow cursor & let her drop onto whichever box she's released over!
+    if (pickedUp) {
+      this.state = 'PICKED';
+      this.x = THREE.MathUtils.clamp(dragWorldX, this.bounds.left + bodyHalfW, this.bounds.right - bodyHalfW);
+      this.footY = Math.max(this.bounds.floorY, dragWorldFootY);
+      this.vx = 0;
+      this.vy = 0;
+      this.grounded = false;
+      this.onPlatform = null;
+      this._updateEmotePos(cam, bodyH);
+      if (this.showHitboxes) this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
+      return this._exportState();
+    }
+
+    // Just released from Pick-Up!
+    if (this.state === 'PICKED') {
+      this.state = 'FALL';
+      this.vy = -0.35;
+      this.ai.timer = 1.8;
+      this.ai.goal = 'idle';
+    }
+
+    if (frozen) {
+      this._updateEmotePos(cam, bodyH);
+      if (this.showHitboxes) this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
+      return this._exportState();
+    }
+
+    // 2. Determine horizontal intent & jump intent (Keyboard > User Click > Auto Explore)
+    let moveDir = 0;
+    let wantJump = false;
+    let wantDrop = false;
+
+    const hasKeyInput = this.keys.left || this.keys.right || this.keys.jumpPressed || this.keys.down;
+    if (hasKeyInput) {
+      this.ai.userCommanded = false;
+      this.ai.timer = 2.6;
+      if (this.keys.left) moveDir -= 1;
+      if (this.keys.right) moveDir += 1;
+      if (this.keys.down && this.keys.jumpPressed && this.grounded && this.onPlatform && this.onPlatform.kind !== 'solid') {
+        wantDrop = true;
+      } else if (this.keys.jumpPressed) {
+        wantJump = true;
+      } else if (this.keys.down && this.grounded && moveDir === 0) {
+        if (this.state !== 'SIT') this.triggerSitNow();
+      }
+      if (moveDir !== 0 && this.state === 'SIT') {
+        this.state = 'IDLE';
+      }
+      this.keys.jumpPressed = false;
+    } else if (activeMode === 'sit') {
+      if (this.grounded && this.state !== 'SIT') {
+        this.state = 'SIT';
+        this.stateTimer = 0;
+      }
+    } else if (this.autoExplore || this.ai.userCommanded) {
+      // Allow AI during idle / walk / sit modes (pause wandering during dedicated showcases like wave/dance/turn/shy/doze unless user clicked a box!)
+      const allowWander = this.ai.userCommanded || activeMode === 'idle' || activeMode === 'walk';
+      if (allowWander) {
+        this.ai.timer -= dt;
+        if (this.ai.timer <= 0) {
+          this._pickNextAIGoal(plats);
+        }
+
+        if (this.ai.goal === 'walk_to' || this.ai.goal === 'jump_to') {
+          let tx = this.ai.targetX;
+          let targetBox = null;
+          if (this.ai.targetBoxId) {
+            targetBox = this.boxes.find((b) => b.id === this.ai.targetBoxId);
+            if (targetBox) {
+              tx = targetBox.worldRect.cx;
+            } else {
+              this.ai.timer = 0;
+            }
+          }
+
+          const dx = tx - this.x;
+          if (Math.abs(dx) > 0.14) {
+            moveDir = Math.sign(dx);
+          }
+
+          // Smart jumping to climb onto a higher platform or hop across gaps!
+          if (targetBox && this.grounded && this.jumpCooldown <= 0) {
+            const dyUp = targetBox.worldRect.top - this.footY;
+            const onTargetAlready = this.onPlatform && this.onPlatform.id === targetBox.id;
+            if (onTargetAlready && Math.abs(dx) < 0.22) {
+              moveDir = 0;
+              this.ai.userCommanded = false;
+              if (this.ai.wantSit) {
+                this.state = 'SIT';
+                this.stateTimer = 0;
+                this.ai.goal = 'sit';
+                this.ai.timer = 4.2 + Math.random() * 2.2;
+                this.showEmote(targetBox.kind === 'sit' ? 'Comfy ☕' : '♪', 1.6);
+                this.cb.onSit?.();
+              } else {
+                this.ai.goal = 'idle';
+                this.ai.timer = 1.6 + Math.random() * 1.4;
+              }
+            } else if (!onTargetAlready && dyUp > 0.14 && Math.abs(dx) < 1.35) {
+              // Jump up toward the target box!
+              wantJump = true;
+            } else if (!onTargetAlready && dyUp < -0.18 && this.onPlatform && Math.abs(dx) < 0.35 && this.onPlatform.kind !== 'solid') {
+              // Drop cleanly down through a one-way platform to reach a lower box!
+              wantDrop = true;
+            } else if (this.onPlatform && !onTargetAlready) {
+              // If near the edge of current platform while moving toward another box -> leap!
+              const pr = this.onPlatform.worldRect;
+              if ((moveDir > 0 && this.x > pr.right - 0.18) || (moveDir < 0 && this.x < pr.left + 0.18)) {
+                wantJump = true;
+              }
+            }
+          } else if (!targetBox && Math.abs(dx) <= 0.14) {
+            moveDir = 0;
+            this.ai.userCommanded = false;
+            this.ai.goal = 'idle';
+            this.ai.timer = 1.6 + Math.random() * 1.6;
+          }
+        }
+      }
+    }
+
+    // 3. Apply horizontal movement & jump/drop triggers
+    const WALK_SPEED = 1.32;
+    const ACCEL = this.grounded ? 11.0 : 6.2;
+    const targetVx = this.state === 'SIT' ? 0 : moveDir * WALK_SPEED;
+    this.vx += (targetVx - this.vx) * Math.min(1, dt * ACCEL);
+    if (Math.abs(this.vx) < 0.02 && moveDir === 0) this.vx = 0;
+    if (moveDir !== 0) this.facing = moveDir;
+
+    if (wantDrop && this.grounded && this.onPlatform && this.onPlatform.kind !== 'solid') {
+      this.ignoreOneWayTimer = 0.22;
+      this.footY -= 0.04;
+      this.vy = -0.6;
+      this.grounded = false;
+      this.onPlatform = null;
+      this.state = 'FALL';
+    } else if (wantJump && (this.grounded || this.coyoteTimer > 0)) {
+      this.triggerJump(4.55);
+    }
+
+    // 4. Axis-Separated Swept AABB Collision Resolution (X then Y!)
+    const prevX = this.x;
+    const prevFootY = this.footY;
+
+    // --- X Axis ---
+    this.x += this.vx * dt;
+    // Viewport walls
+    if (this.x < this.bounds.left + bodyHalfW) {
+      this.x = this.bounds.left + bodyHalfW;
+      this.vx = 0;
+      if (this.ai.goal === 'walk_to') this.ai.targetX = this.x + 1.0;
+    } else if (this.x > this.bounds.right - bodyHalfW) {
+      this.x = this.bounds.right - bodyHalfW;
+      this.vx = 0;
+      if (this.ai.goal === 'walk_to') this.ai.targetX = this.x - 1.0;
+    }
+
+    // Solid box horizontal walls (only `kind === 'solid'` blocks sideways!)
+    for (const p of plats) {
+      if (p.kind !== 'solid') continue;
+      const r = p.worldRect;
+      const vertOverlap = (this.footY + bodyH > r.bottom + 0.05) && (this.footY < r.top - 0.08);
+      if (!vertOverlap) continue;
+      if (this.x + bodyHalfW > r.left && this.x - bodyHalfW < r.right) {
+        if (prevX <= r.left) {
+          this.x = r.left - bodyHalfW;
+          this.vx = 0;
+          // Auto-hop over solid box if AI is walking into its side!
+          if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
+            this.triggerJump(4.55);
+          }
+        } else if (prevX >= r.right) {
+          this.x = r.right + bodyHalfW;
+          this.vx = 0;
+          if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
+            this.triggerJump(4.55);
+          }
+        }
+      }
+    }
+
+    // --- Y Axis (Gravity + Swept Platform Landing + Head Bump!) ---
+    const GRAVITY = -10.8;
+    const wasGrounded = this.grounded;
+    const prevVy = this.vy;
+
+    this.vy += GRAVITY * dt;
+    this.vy = Math.max(this.vy, -8.5);
+    this.footY += this.vy * dt;
+
+    this.grounded = false;
+    let landedPlat = null;
+
+    // Check landing ON TOP of any platform (swept check prevents tunneling at any speed!)
+    if (this.vy <= 0) {
+      let bestTop = -Infinity;
+      for (const p of plats) {
+        if (this.ignoreOneWayTimer > 0 && p.kind !== 'solid') continue;
+        const r = p.worldRect;
+        const horizOverlap = (this.x + footHalfW > r.left + 0.02) && (this.x - footHalfW < r.right - 0.02);
+        if (!horizOverlap) continue;
+        // Swept crossing of top surface (with generous sticky tolerance when already walking on this platform!)
+        const stickyTol = (this.onPlatform && this.onPlatform.id === p.id) ? 0.11 : 0.06;
+        const wasAbove = prevFootY >= r.top - stickyTol;
+        const nowAtOrBelow = this.footY <= r.top + 0.03;
+        if (wasAbove && nowAtOrBelow && r.top > bestTop) {
+          bestTop = r.top;
+          landedPlat = p;
+        }
+      }
+      if (landedPlat) {
+        this.footY = bestTop;
+        this.grounded = true;
+        this.onPlatform = landedPlat;
+
+        // Bounce Pad super-launch!!
+        if (landedPlat.kind === 'bounce' && (!wasGrounded || prevVy < -0.6)) {
+          landedPlat.springVel = 340;
+          this.vy = 5.95;
+          this.grounded = false;
+          this.onPlatform = null;
+          this.state = 'JUMP';
+          this.jumpCooldown = 0.25;
+          this.showEmote('BOING!! ★', 1.4);
+          this.cb.onBounce?.(this.x, this.footY);
+        } else {
+          if (!wasGrounded && prevVy < -1.1) {
+            const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.3, 1.4);
+            if (typeof landedPlat.springVel === 'number') {
+              landedPlat.springVel = 150 * impact;
+            }
+            this.cb.onLand?.(impact, this.x, this.footY, landedPlat);
+            // If dropped straight onto a Cozy Bench -> auto sit!
+            if (landedPlat.kind === 'sit' && !hasKeyInput) {
+              this.state = 'SIT';
+              this.stateTimer = 0;
+              this.ai.goal = 'sit';
+              this.ai.timer = 4.8;
+              this.showEmote('Comfy ☕', 1.6);
+              this.cb.onSit?.();
+            }
+          }
+          this.vy = 0;
+        }
+      }
+    } else if (this.vy > 0) {
+      // Check underside HEAD BUMP on `solid` boxes!
+      for (const p of plats) {
+        if (p.kind !== 'solid') continue;
+        const r = p.worldRect;
+        const horizOverlap = (this.x + bodyHalfW * 0.85 > r.left) && (this.x - bodyHalfW * 0.85 < r.right);
+        if (!horizOverlap) continue;
+        const prevHeadY = prevFootY + bodyH;
+        const currHeadY = this.footY + bodyH;
+        if (prevHeadY <= r.bottom + 0.08 && currHeadY >= r.bottom) {
+          this.footY = r.bottom - bodyH;
+          this.vy = -0.8;
+          p.springVel = -190;
+          this.showEmote('Bonk! !', 1.1);
+          this.cb.onHeadBump?.(this.x, r.bottom);
+          break;
+        }
+      }
+    }
+
+    // Floor collision
+    if (!this.grounded && this.footY <= this.bounds.floorY) {
+      this.footY = this.bounds.floorY;
+      if (!wasGrounded && prevVy < -1.1) {
+        const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.3, 1.3);
+        this.cb.onLand?.(impact, this.x, this.footY, null);
+      }
+      this.vy = 0;
+      this.grounded = true;
+      this.onPlatform = null;
+    }
+
+    // Coyote time & FSM State Transitions
+    if (this.grounded) {
+      this.coyoteTimer = 0.11;
+      if (this.state !== 'SIT') {
+        this.state = Math.abs(this.vx) > 0.12 ? 'WALK' : 'IDLE';
+      } else {
+        // Compute whether sitting near left/right edge of box for cute edge-facing look
+        if (this.onPlatform) {
+          const r = this.onPlatform.worldRect;
+          this.sitEdgeDir = this.x < r.left + r.w * 0.32 ? -1 : this.x > r.right - r.w * 0.32 ? 1 : 0;
+        } else {
+          this.sitEdgeDir = 0;
+        }
+      }
+    } else {
+      this.onPlatform = null;
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      if (this.state === 'SIT') this.state = 'FALL';
+      this.state = this.vy > 0.1 ? 'JUMP' : 'FALL';
+    }
+
+    this._updateEmotePos(cam, bodyH);
+    if (this.showHitboxes) {
+      this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
+    }
+
+    return this._exportState();
+  }
+
+  _updateEmotePos(cam, bodyH) {
+    if (this.emoteTimer <= 0) return;
+    const sp = this.worldToScreen(this.x, this.footY + bodyH + 0.12, cam);
+    this.emoteBadge.style.left = `${Math.round(THREE.MathUtils.clamp(sp.x, 70, window.innerWidth - 330))}px`;
+    this.emoteBadge.style.top = `${Math.round(Math.max(36, sp.y))}px`;
+  }
+
+  _drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW) {
+    const ctx = this.hctx;
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    // Draw Floor Hitbox Line
+    const flY = this.worldToScreen(0, this.bounds.floorY, cam).y;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(34, 197, 94, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(24, flY);
+    ctx.lineTo(window.innerWidth - 306, flY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw Every Platform AABB + Green Landing Surface Bar
+    for (const p of plats) {
+      const r = p.worldRect;
+      const tl = this.worldToScreen(r.left, r.top, cam);
+      const br = this.worldToScreen(r.right, r.bottom, cam);
+      const w = br.x - tl.x;
+      const h = br.y - tl.y;
+
+      const isContact = this.onPlatform && this.onPlatform.id === p.id;
+      const col = p.kind === 'bounce' ? '#f59e0b' : p.kind === 'solid' ? '#06b6d4' : '#8b5cf6';
+
+      ctx.fillStyle = isContact ? 'rgba(34, 197, 94, 0.14)' : 'rgba(139, 92, 246, 0.06)';
+      ctx.fillRect(tl.x, tl.y, w, h);
+
+      ctx.strokeStyle = isContact ? '#16a34a' : col;
+      ctx.lineWidth = isContact ? 2.5 : 1.5;
+      ctx.strokeRect(tl.x, tl.y, w, h);
+
+      // Thick bright-green landing top bar
+      ctx.strokeStyle = p.kind === 'bounce' ? '#f59e0b' : '#22c55e';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(tl.x, tl.y);
+      ctx.lineTo(br.x, tl.y);
+      ctx.stroke();
+
+      // Tiny technical hitbox tag
+      ctx.fillStyle = isContact ? '#15803d' : col;
+      ctx.font = 'bold 10px ui-monospace, Consolas, monospace';
+      ctx.fillText(`AABB[${p.kind.toUpperCase()}] ${Math.round(w)}×${Math.round(h)}`, tl.x + 4, tl.y - 5);
+    }
+
+    // Draw Yulya Body AABB + Foot Sensor + Velocity Vector + Live State Label!
+    const yTL = this.worldToScreen(this.x - bodyHalfW, this.footY + bodyH, cam);
+    const yBR = this.worldToScreen(this.x + bodyHalfW, this.footY, cam);
+    const fL = this.worldToScreen(this.x - footHalfW, this.footY, cam);
+    const fR = this.worldToScreen(this.x + footHalfW, this.footY, cam);
+    const cPt = this.worldToScreen(this.x, this.footY + bodyH * 0.5, cam);
+
+    ctx.strokeStyle = '#ec4899';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(yTL.x, yTL.y, yBR.x - yTL.x, yBR.y - yTL.y);
+
+    // Foot ground-sensor bar (green when grounded, orange when airborne)
+    ctx.strokeStyle = this.grounded ? '#22c55e' : '#f97316';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(fL.x, fL.y);
+    ctx.lineTo(fR.x, fR.y);
+    ctx.stroke();
+
+    // Velocity arrow
+    if (Math.hypot(this.vx, this.vy) > 0.15) {
+      const vEnd = this.worldToScreen(this.x + this.vx * 0.18, this.footY + bodyH * 0.5 + this.vy * 0.12, cam);
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cPt.x, cPt.y);
+      ctx.lineTo(vEnd.x, vEnd.y);
+      ctx.stroke();
+    }
+
+    // Live State Badge on top-left of Yulya's AABB
+    const badge = `YULYA:${this.state} ${this.grounded ? 'GND' : 'AIR'} vx=${this.vx.toFixed(1)} vy=${this.vy.toFixed(1)}`;
+    ctx.font = 'bold 10.5px ui-monospace, Consolas, monospace';
+    const tw = ctx.measureText(badge).width + 10;
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.92)';
+    ctx.fillRect(yTL.x, yTL.y - 18, tw, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(badge, yTL.x + 5, yTL.y - 6);
+    ctx.restore();
+  }
+
+  _exportState() {
+    // Compute nearest floor/platform Y strictly below Yulya for realistic dynamic drop shadow!
+    let shadowY = this.bounds.floorY;
+    for (const b of this.boxes) {
+      const r = b.worldRect;
+      if (this.x >= r.left - 0.08 && this.x <= r.right + 0.08 && r.top <= this.footY + 0.05 && r.top > shadowY) {
+        shadowY = r.top;
+      }
+    }
+    return {
+      x: this.x,
+      footY: this.footY,
+      vx: this.vx,
+      vy: this.vy,
+      facing: this.facing,
+      grounded: this.grounded,
+      state: this.state,
+      stateTimer: this.stateTimer,
+      onPlatform: this.onPlatform,
+      shadowY,
+      heightAboveShadow: Math.max(0, this.footY - shadowY),
+    };
+  }
+}
