@@ -98,6 +98,62 @@ export class YulyaBodyPull {
     ];
   }
 
+  /**
+   * Recompute world-space interactive zones for 360° turnaround views (`side_r`, `side_l`, `back`)
+   * so AHOGE, twin-tail(s), HEADPAT, and PICK UP hitboxes & pulls work seamlessly at every view angle.
+   */
+  updateTurnZones(viewTag, turnAnchorObj, chibiScale) {
+    const s = chibiScale;
+    const wp = (ox, oy) => {
+      _tmpV.set(ox, oy, 0);
+      turnAnchorObj.localToWorld(_tmpV);
+      return { x: _tmpV.x, y: _tmpV.y };
+    };
+
+    if (viewTag === 'back') {
+      const ahP = wp(0.03, 1.56);
+      const ahA = wp(0.02, 1.48);
+      const hdT = wp(0.00, 1.38);
+      const tL1 = wp(-0.44, 0.78);
+      const tL2 = wp(-0.46, 0.42);
+      const tLA = wp(-0.30, 1.26);
+      const tR1 = wp(0.44, 0.78);
+      const tR2 = wp(0.46, 0.42);
+      const tRA = wp(0.30, 1.26);
+      const tor = wp(0.00, 0.58);
+      this.zones = [
+        { id: 'ahoge',    kind: 'pull', x: ahP.x, y: ahP.y, r: 0.13 * s, ax: ahA.x, ay: ahA.y, color: '#f59e0b', label: 'AHOGE' },
+        { id: 'tail_l',   kind: 'pull', x: tL1.x, y: tL1.y, r: 0.19 * s, ax: tLA.x, ay: tLA.y, color: '#ec4899', label: 'TAIL L' },
+        { id: 'tail_l',   kind: 'pull', x: tL2.x, y: tL2.y, r: 0.21 * s, ax: tLA.x, ay: tLA.y, color: '#ec4899', label: '' },
+        { id: 'tail_r',   kind: 'pull', x: tR1.x, y: tR1.y, r: 0.19 * s, ax: tRA.x, ay: tRA.y, color: '#ec4899', label: 'TAIL R' },
+        { id: 'tail_r',   kind: 'pull', x: tR2.x, y: tR2.y, r: 0.21 * s, ax: tRA.x, ay: tRA.y, color: '#ec4899', label: '' },
+        { id: 'head_top', kind: 'pat',  x: hdT.x, y: hdT.y, r: 0.22 * s, ax: hdT.x, ay: hdT.y, color: '#10b981', label: 'HEADPAT' },
+        { id: 'torso',    kind: 'grab', x: tor.x, y: tor.y, r: 0.25 * s, ax: tor.x, ay: tor.y, color: '#6366f1', label: 'PICK UP' },
+      ];
+      return;
+    }
+
+    // Side Right (+1 -> tail on left = tail_l) or Side Left (-1 -> tail on right = tail_r)
+    const dir = viewTag === 'side_l' ? -1 : 1;
+    const tailId = dir > 0 ? 'tail_l' : 'tail_r';
+    const tailLabel = dir > 0 ? 'TAIL L' : 'TAIL R';
+    const ahP = wp(0.11 * dir, 1.56);
+    const ahA = wp(0.08 * dir, 1.48);
+    const hdT = wp(0.02 * dir, 1.38);
+    const t1 = wp(-0.37 * dir, 0.78);
+    const t2 = wp(-0.39 * dir, 0.42);
+    const tA = wp(-0.26 * dir, 1.26);
+    const tor = wp(0.00, 0.58);
+
+    this.zones = [
+      { id: 'ahoge',    kind: 'pull', x: ahP.x, y: ahP.y, r: 0.13 * s, ax: ahA.x, ay: ahA.y, color: '#f59e0b', label: 'AHOGE' },
+      { id: tailId,     kind: 'pull', x: t1.x,  y: t1.y,  r: 0.19 * s, ax: tA.x,  ay: tA.y,  color: '#ec4899', label: tailLabel },
+      { id: tailId,     kind: 'pull', x: t2.x,  y: t2.y,  r: 0.21 * s, ax: tA.x,  ay: tA.y,  color: '#ec4899', label: '' },
+      { id: 'head_top', kind: 'pat',  x: hdT.x, y: hdT.y, r: 0.22 * s, ax: hdT.x, ay: hdT.y, color: '#10b981', label: 'HEADPAT' },
+      { id: 'torso',    kind: 'grab', x: tor.x, y: tor.y, r: 0.24 * s, ax: tor.x, ay: tor.y, color: '#6366f1', label: 'PICK UP' },
+    ];
+  }
+
   hitTest(wx, wy) {
     for (const z of this.zones) {
       if (Math.hypot(wx - z.x, wy - z.y) <= z.r) {

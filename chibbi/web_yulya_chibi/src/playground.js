@@ -63,6 +63,13 @@ export class YulyaPlayground {
     this.ignoreOneWayTimer = 0;
     this.coyoteTimer = 0;
     this.jumpCooldown = 0;
+    this.throwVx = 0;
+    this.throwVy = 0;
+    this.thrown = false;
+    this.tumbleAngle = 0;
+    this.holdMoveTimer = 0;
+    this._prevMoveDir = 0;
+    this.sprintBlend = 0;
 
     // FSM State: 'IDLE' | 'WALK' | 'JUMP' | 'FALL' | 'SIT' | 'PICKED'
     this.state = 'IDLE';
@@ -83,7 +90,7 @@ export class YulyaPlayground {
     };
 
     // Keyboard state
-    this.keys = { left: false, right: false, up: false, down: false, jumpPressed: false };
+    this.keys = { left: false, right: false, up: false, down: false, shift: false, jumpPressed: false };
     this._bindKeyboard();
 
     // Cached world bounds updated every frame from camera
@@ -105,6 +112,7 @@ export class YulyaPlayground {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = true;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keys.down = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.keys.shift = true;
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         if (!this.keys.up) this.keys.jumpPressed = true;
         this.keys.up = true;
@@ -115,6 +123,7 @@ export class YulyaPlayground {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = false;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.keys.down = false;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.keys.shift = false;
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.keys.up = false;
     });
   }
@@ -629,6 +638,21 @@ export class YulyaPlayground {
     if (this.state === 'SIT') this.state = 'IDLE';
   }
 
+  /** Launch Yulya cleanly with an interactive throw impulse (for cursor flings & bounce tests). */
+  fling(vx = 5.2, vy = 5.4) {
+    this.vx = THREE.MathUtils.clamp(vx, -9.5, 9.5);
+    this.vy = THREE.MathUtils.clamp(vy, -7.5, 9.2);
+    this.thrown = true;
+    this.grounded = false;
+    this.onPlatform = null;
+    this.state = this.vy > 0.1 ? 'JUMP' : 'FALL';
+    this.ai.timer = 2.0;
+    this.ai.goal = 'idle';
+    if (Math.abs(this.vx) > 0.3) this.facing = Math.sign(this.vx);
+    this.showEmote(Math.hypot(vx, vy) > 5.5 ? 'KYAA!! ★' : 'Wheee!! ✨', 1.4);
+    this.cb.onThrow?.(Math.hypot(vx, vy), this.vx, this.vy);
+  }
+
   // Main 60 FPS Physics + Collision + Shimeji AI Step!
   step(dt, cam, { pickedUp, dragWorldX, dragWorldFootY, activeMode, chibiScale, frozen }) {
     this.chibiScale = chibiScale;
@@ -648,18 +672,32 @@ export class YulyaPlayground {
     if (this.jumpCooldown > 0) this.jumpCooldown -= dt;
     this.stateTimer += dt;
 
-    // 1. If user is dragging Yulya -> smoothly follow cursor & drop onto whichever box she's released over!
+    // 1. If user is dragging Yulya -> smoothly follow cursor, track throw velocity & drop/fling on release!
     if (pickedUp) {
       this.state = 'PICKED';
+      this.thrown = false;
+      this.tumbleAngle *= Math.exp(-12.0 * dt);
       const tx = THREE.MathUtils.clamp(dragWorldX, this.bounds.left + bodyHalfW, this.bounds.right - bodyHalfW);
-      const ty = Math.max(this.bounds.floorY, dragWorldFootY);
+      const ty = THREE.MathUtils.clamp(dragWorldFootY, this.bounds.floorY, this.bounds.topY - bodyH - 0.04);
+      const prevDragX = this.x;
+      const prevDragY = this.footY;
       const follow = 1.0 - Math.exp(-28.0 * dt);
       this.x += (tx - this.x) * follow;
       this.footY += (ty - this.footY) * follow;
+
+      const safeDt = Math.max(dt, 1 / 180);
+      const instVx = THREE.MathUtils.clamp((this.x - prevDragX) / safeDt, -11.0, 11.0);
+      const instVy = THREE.MathUtils.clamp((this.footY - prevDragY) / safeDt, -11.0, 11.0);
+      const velFollow = 1.0 - Math.exp(-22.0 * dt);
+      this.throwVx += (instVx - this.throwVx) * velFollow;
+      this.throwVy += (instVy - this.throwVy) * velFollow;
+      if (Math.abs(instVx) > 1.2) this.facing = Math.sign(instVx);
+
       this.vx = 0;
       this.vy = 0;
       this.grounded = false;
       this.onPlatform = null;
+      this.sprintBlend = 0;
       this._updateEmotePos(cam, bodyH);
       this._lastHitboxFrame = { plats, bodyHalfW, bodyH, footHalfW };
       return this._exportState();
@@ -667,10 +705,27 @@ export class YulyaPlayground {
 
     // Just released from Pick-Up!
     if (this.state === 'PICKED') {
-      this.state = 'FALL';
-      this.vy = -0.35;
-      this.ai.timer = 1.8;
-      this.ai.goal = 'idle';
+      const flingSpeed = Math.hypot(this.throwVx, this.throwVy);
+      if (flingSpeed > 1.85) {
+        this.vx = THREE.MathUtils.clamp(this.throwVx * 0.92, -9.5, 9.5);
+        this.vy = THREE.MathUtils.clamp(this.throwVy * 0.92, -7.5, 9.2);
+        this.thrown = true;
+        this.state = this.vy > 0.1 ? 'JUMP' : 'FALL';
+        this.ai.timer = 2.0;
+        this.ai.goal = 'idle';
+        if (Math.abs(this.vx) > 0.5) this.facing = Math.sign(this.vx);
+        this.showEmote(flingSpeed > 5.5 ? 'KYAA!! ★' : 'Wheee!! ✨', 1.4);
+        this.cb.onThrow?.(flingSpeed, this.vx, this.vy);
+      } else {
+        this.state = 'FALL';
+        this.vx = this.throwVx * 0.25;
+        this.vy = -0.35;
+        this.thrown = false;
+        this.ai.timer = 1.8;
+        this.ai.goal = 'idle';
+      }
+      this.throwVx = 0;
+      this.throwVy = 0;
     }
 
     if (frozen) {
@@ -773,12 +828,35 @@ export class YulyaPlayground {
       }
     }
 
-    // 3. Apply horizontal movement & jump/drop triggers
+    // 3. Apply horizontal movement, sprinting & jump/drop triggers
     const WALK_SPEED = 1.32;
-    const ACCEL = this.grounded ? 11.0 : 6.2;
-    const targetVx = this.state === 'SIT' ? 0 : moveDir * WALK_SPEED;
-    this.vx += (targetVx - this.vx) * Math.min(1, dt * ACCEL);
-    if (Math.abs(this.vx) < 0.02 && moveDir === 0) this.vx = 0;
+    const SPRINT_SPEED = 2.48;
+    if (moveDir !== 0 && moveDir === this._prevMoveDir) {
+      this.holdMoveTimer += dt;
+    } else {
+      this.holdMoveTimer = 0;
+      this._prevMoveDir = moveDir;
+    }
+    const aiLongRun = this.ai.goal === 'walk_to' && moveDir !== 0 && Math.abs(this.ai.targetX - this.x) > 1.15;
+    const wantSprint = (moveDir !== 0 && this.state !== 'SIT') && (
+      (hasKeyInput && (this.keys.shift || this.holdMoveTimer > 0.36)) ||
+      aiLongRun
+    );
+    const sprintRate = (wantSprint && this.keys.shift) ? 14.0 : 7.5;
+    this.sprintBlend += ((wantSprint ? 1 : 0) - this.sprintBlend) * (1.0 - Math.exp(-sprintRate * dt));
+
+    const runSpeed = WALK_SPEED + (SPRINT_SPEED - WALK_SPEED) * this.sprintBlend;
+    if (!this.grounded && !hasKeyInput && Math.abs(this.vx) > WALK_SPEED * 0.9) {
+      // Preserve flung/airborne arc velocity with subtle air drag!
+      this.vx *= Math.exp(-0.55 * dt);
+    } else if (this.thrown && this.grounded && !hasKeyInput && Math.abs(this.vx) > WALK_SPEED * 0.5) {
+      this.vx *= Math.exp(-8.5 * dt);
+    } else {
+      const ACCEL = this.grounded ? 11.0 : 6.2;
+      const targetVx = this.state === 'SIT' ? 0 : moveDir * runSpeed;
+      this.vx += (targetVx - this.vx) * Math.min(1, dt * ACCEL);
+      if (Math.abs(this.vx) < 0.02 && moveDir === 0) this.vx = 0;
+    }
     if (moveDir !== 0) this.facing = moveDir;
 
     if (wantDrop && this.grounded && this.onPlatform && this.onPlatform.kind !== 'solid') {
@@ -798,14 +876,32 @@ export class YulyaPlayground {
 
     // --- X Axis ---
     this.x += this.vx * dt;
-    // Viewport walls
+    // Viewport walls (with wall bounce on fast flings!)
     if (this.x < this.bounds.left + bodyHalfW) {
       this.x = this.bounds.left + bodyHalfW;
-      this.vx = 0;
+      if (this.vx < -1.45 && (this.thrown || !this.grounded)) {
+        const impactVx = Math.abs(this.vx);
+        this.vx = impactVx * 0.68;
+        this.vy = Math.max(this.vy, 1.8);
+        this.facing = 1;
+        this.showEmote('Boing! 💫', 1.0);
+        this.cb.onWallBounce?.(this.x, this.footY + bodyH * 0.5, 1, impactVx);
+      } else {
+        this.vx = 0;
+      }
       if (this.ai.goal === 'walk_to') this.ai.targetX = this.x + 1.0;
     } else if (this.x > this.bounds.right - bodyHalfW) {
       this.x = this.bounds.right - bodyHalfW;
-      this.vx = 0;
+      if (this.vx > 1.45 && (this.thrown || !this.grounded)) {
+        const impactVx = Math.abs(this.vx);
+        this.vx = -impactVx * 0.68;
+        this.vy = Math.max(this.vy, 1.8);
+        this.facing = -1;
+        this.showEmote('Boing! 💫', 1.0);
+        this.cb.onWallBounce?.(this.x, this.footY + bodyH * 0.5, -1, impactVx);
+      } else {
+        this.vx = 0;
+      }
       if (this.ai.goal === 'walk_to') this.ai.targetX = this.x - 1.0;
     }
 
@@ -818,16 +914,34 @@ export class YulyaPlayground {
       if (this.x + bodyHalfW > r.left && this.x - bodyHalfW < r.right) {
         if (prevX <= r.left) {
           this.x = r.left - bodyHalfW;
-          this.vx = 0;
-          // Auto-hop over solid box if AI is walking into its side!
-          if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
-            this.triggerJump(4.55);
+          if (this.vx > 1.55 && (this.thrown || !this.grounded)) {
+            const impactVx = Math.abs(this.vx);
+            this.vx = -impactVx * 0.68;
+            p.springVel = 120;
+            this.facing = -1;
+            this.showEmote('Bonk! 💫', 1.0);
+            this.cb.onWallBounce?.(this.x, this.footY + bodyH * 0.5, -1, impactVx);
+          } else {
+            this.vx = 0;
+            // Auto-hop over solid box if AI is walking into its side!
+            if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
+              this.triggerJump(4.55);
+            }
           }
         } else if (prevX >= r.right) {
           this.x = r.right + bodyHalfW;
-          this.vx = 0;
-          if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
-            this.triggerJump(4.55);
+          if (this.vx < -1.55 && (this.thrown || !this.grounded)) {
+            const impactVx = Math.abs(this.vx);
+            this.vx = impactVx * 0.68;
+            p.springVel = 120;
+            this.facing = 1;
+            this.showEmote('Bonk! 💫', 1.0);
+            this.cb.onWallBounce?.(this.x, this.footY + bodyH * 0.5, 1, impactVx);
+          } else {
+            this.vx = 0;
+            if ((this.autoExplore || this.ai.userCommanded) && this.grounded && this.jumpCooldown <= 0) {
+              this.triggerJump(4.55);
+            }
           }
         }
       }
@@ -877,6 +991,23 @@ export class YulyaPlayground {
           this.jumpCooldown = 0.25;
           this.showEmote('BOING!! ★', 1.4);
           this.cb.onBounce?.(this.x, this.footY);
+        } else if (this.thrown && prevVy < -4.2) {
+          // High-speed flung slam rebounds cleanly off boxes once!
+          const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.5, 1.4);
+          if (typeof landedPlat.springVel === 'number') landedPlat.springVel = 190 * impact;
+          this.cb.onLand?.(impact, this.x, this.footY, landedPlat);
+          const rebound = Math.min(4.6, -prevVy * 0.52);
+          if (rebound >= 2.15) {
+            this.vy = rebound;
+            this.vx *= 0.74;
+            this.grounded = false;
+            this.onPlatform = null;
+            this.state = 'JUMP';
+            this.showEmote('Bounce! ★', 0.9);
+          } else {
+            this.thrown = false;
+            this.vy = 0;
+          }
         } else {
           if (!wasGrounded && prevVy < -1.1) {
             const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.3, 1.4);
@@ -894,10 +1025,23 @@ export class YulyaPlayground {
               this.cb.onSit?.();
             }
           }
+          this.thrown = false;
           this.vy = 0;
         }
       }
     } else if (this.vy > 0) {
+      // Ceiling bounce when flung high upward!
+      if (this.footY + bodyH > this.bounds.topY - 0.04) {
+        this.footY = this.bounds.topY - 0.04 - bodyH;
+        if (this.vy > 1.2) {
+          const impactVy = this.vy;
+          this.vy = -impactVy * 0.62;
+          this.showEmote('Bonk! ✦', 1.0);
+          this.cb.onWallBounce?.(this.x, this.bounds.topY, 0, impactVy);
+        } else {
+          this.vy = 0;
+        }
+      }
       // Check underside HEAD BUMP on `solid` boxes!
       for (const p of plats) {
         if (p.kind !== 'solid') continue;
@@ -917,27 +1061,54 @@ export class YulyaPlayground {
       }
     }
 
-    // Floor collision
+    // Floor collision (with high-speed slam rebound when thrown!)
     if (!this.grounded && this.footY <= this.bounds.floorY) {
       this.footY = this.bounds.floorY;
-      if (!wasGrounded && prevVy < -1.1) {
-        const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.3, 1.3);
+      if (this.thrown && prevVy < -4.2) {
+        const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.5, 1.4);
         this.cb.onLand?.(impact, this.x, this.footY, null);
+        const rebound = Math.min(4.6, -prevVy * 0.50);
+        if (rebound >= 2.15) {
+          this.vy = rebound;
+          this.vx *= 0.72;
+          this.grounded = false;
+          this.onPlatform = null;
+          this.state = 'JUMP';
+          this.showEmote('Bounce! ★', 0.9);
+        } else {
+          this.thrown = false;
+          this.vy = 0;
+          this.grounded = true;
+          this.onPlatform = null;
+        }
+      } else {
+        if (!wasGrounded && prevVy < -1.1) {
+          const impact = THREE.MathUtils.clamp(-prevVy / 5.5, 0.3, 1.3);
+          this.cb.onLand?.(impact, this.x, this.footY, null);
+        }
+        this.thrown = false;
+        this.vy = 0;
+        this.grounded = true;
+        this.onPlatform = null;
       }
-      this.vy = 0;
-      this.grounded = true;
-      this.onPlatform = null;
     }
 
-    // Coyote time & FSM State Transitions
+    // Coyote time, tumble tilt & FSM State Transitions
     if (this.grounded) {
       this.coyoteTimer = 0.11;
+      this.tumbleAngle *= Math.exp(-18.0 * dt);
+      if (Math.abs(this.tumbleAngle) < 0.005) this.tumbleAngle = 0;
       if (this.state !== 'SIT') {
         this.state = Math.abs(this.vx) > 0.12 ? 'WALK' : 'IDLE';
       }
     } else {
       this.onPlatform = null;
       this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      if (this.thrown && Math.abs(this.vx) > 1.4) {
+        this.tumbleAngle = THREE.MathUtils.clamp(this.tumbleAngle - this.vx * dt * 1.05, -0.55, 0.55);
+      } else {
+        this.tumbleAngle *= Math.exp(-10.0 * dt);
+      }
       if (this.state === 'SIT') this.state = 'FALL';
       this.state = this.vy > 0.1 ? 'JUMP' : 'FALL';
     }
@@ -1039,14 +1210,15 @@ export class YulyaPlayground {
       ctx.stroke();
     }
 
-    // Live State Badge on top-left of Yulya's AABB
+    // Live State Badge neatly above AABB & Ahoge hitbox labels
     const badge = `YULYA:${this.state} ${this.grounded ? 'GND' : 'AIR'} vx=${this.vx.toFixed(1)} vy=${this.vy.toFixed(1)}`;
     ctx.font = 'bold 10.5px ui-monospace, Consolas, monospace';
     const tw = ctx.measureText(badge).width + 10;
+    const badgeY = Math.max(8, yTL.y - 34);
     ctx.fillStyle = 'rgba(236, 72, 153, 0.92)';
-    ctx.fillRect(yTL.x, yTL.y - 18, tw, 16);
+    ctx.fillRect(yTL.x, badgeY, tw, 16);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(badge, yTL.x + 5, yTL.y - 6);
+    ctx.fillText(badge, yTL.x + 5, badgeY + 12);
     ctx.restore();
   }
 
@@ -1069,6 +1241,10 @@ export class YulyaPlayground {
       state: this.state,
       stateTimer: this.stateTimer,
       onPlatform: this.onPlatform,
+      sprintBlend: this.sprintBlend,
+      isSprinting: this.sprintBlend > 0.35 && this.grounded && Math.abs(this.vx) > 1.45,
+      tumbleAngle: this.tumbleAngle,
+      thrown: this.thrown,
       shadowY,
       heightAboveShadow: Math.max(0, this.footY - shadowY),
     };

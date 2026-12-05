@@ -101,6 +101,8 @@ const {
   makeLive2DEyeMat,
   makeCascadedTailMat,
   makeTurnViewWarpMat,
+  makeTurnSideLegWarpMat,
+  makeTurnSideArmWarpMat,
 } = shaders;
 
 // ---------------------------------------------------------------------------
@@ -423,7 +425,75 @@ meshTurnBack.renderOrder = 6;
 meshTurnBack.visible = false;
 groundPivot.add(meshTurnBack);
 
-const hitTargets = [meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR, meshTurnSideR, meshTurnSideL, meshTurnBack];
+// Unflipped turnaround hitbox anchor (local (0,0) = exact boot sole in turn views & sprint)
+const turnHitAnchor = new THREE.Group();
+turnHitAnchor.position.set(0, TURN_FLOOR_Y, 0);
+groundPivot.add(turnHitAnchor);
+
+// Articulated 90° Side-Profile Sprint Group (698x1010 padded seamless Spine-style layers)
+const SPRINT_W = TURN_H * (698 / 993);
+const SPRINT_H = TURN_H * (1010 / 993);
+const SPRINT_BODY_U = (340 + 80) / 698;
+const SPRINT_BODY_V = (680 + 8) / 1010;
+const SPRINT_HIP_U  = (332 + 80) / 698;
+const SPRINT_HIP_V  = (720 + 8) / 1010;
+const SPRINT_SH_U   = (324 + 80) / 698;
+const SPRINT_SH_V   = (530 + 8) / 1010;
+const SPRINT_PIV_U  = (346 + 80) / 698;
+const SPRINT_PIV_V  = (993 + 8) / 1010;
+
+const sprintGroup = new THREE.Group();
+sprintGroup.position.set(0, TURN_FLOOR_Y, 0);
+sprintGroup.visible = false;
+groundPivot.add(sprintGroup);
+
+const sprintBodyBone = new THREE.Group();
+const bodyLocalX = (SPRINT_BODY_U - SPRINT_PIV_U) * SPRINT_W;
+const bodyLocalY = (SPRINT_PIV_V - SPRINT_BODY_V) * SPRINT_H;
+sprintBodyBone.position.set(bodyLocalX, bodyLocalY, 0);
+sprintGroup.add(sprintBodyBone);
+
+const matSprintBody = makeTurnViewWarpMat('/rig_parts/side_sprint_body.png', 1.0);
+const meshSprintBody = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_BODY_U, SPRINT_BODY_V, 28, 36), matSprintBody);
+meshSprintBody.renderOrder = 6;
+
+const matSprintLegB = makeTurnSideLegWarpMat('/rig_parts/side_sprint_leg.png', 0.80);
+const matSprintLegF = makeTurnSideLegWarpMat('/rig_parts/side_sprint_leg.png', 1.00);
+const sprintLegBBone = new THREE.Group();
+const sprintLegFBone = new THREE.Group();
+const hipOffX = (SPRINT_HIP_U - SPRINT_BODY_U) * SPRINT_W;
+const hipOffY = (SPRINT_BODY_V - SPRINT_HIP_V) * SPRINT_H;
+sprintLegBBone.position.set(hipOffX + 0.014, hipOffY, 0);
+sprintLegFBone.position.set(hipOffX, hipOffY, 0);
+const meshSprintLegB = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_HIP_U, SPRINT_HIP_V, 12, 24), matSprintLegB);
+const meshSprintLegF = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_HIP_U, SPRINT_HIP_V, 12, 24), matSprintLegF);
+meshSprintLegB.renderOrder = 4;
+meshSprintLegF.renderOrder = 5;
+sprintLegBBone.add(meshSprintLegB);
+sprintLegFBone.add(meshSprintLegF);
+
+const matSprintArmB = makeTurnSideArmWarpMat('/rig_parts/side_sprint_arm.png', 0.78);
+const matSprintArmF = makeTurnSideArmWarpMat('/rig_parts/side_sprint_arm.png', 1.00);
+const sprintArmBBone = new THREE.Group();
+const sprintArmFBone = new THREE.Group();
+const shOffX = (SPRINT_SH_U - SPRINT_BODY_U) * SPRINT_W;
+const shOffY = (SPRINT_BODY_V - SPRINT_SH_V) * SPRINT_H;
+sprintArmBBone.position.set(shOffX + 0.036, shOffY - 0.004, 0);
+sprintArmFBone.position.set(shOffX, shOffY, 0);
+const meshSprintArmB = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_SH_U, SPRINT_SH_V, 8, 12), matSprintArmB);
+const meshSprintArmF = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_SH_U, SPRINT_SH_V, 8, 12), matSprintArmF);
+meshSprintArmB.renderOrder = 3;
+meshSprintArmF.renderOrder = 7;
+sprintArmBBone.add(meshSprintArmB);
+sprintArmFBone.add(meshSprintArmF);
+
+sprintBodyBone.add(sprintArmBBone, sprintLegBBone, sprintLegFBone, meshSprintBody, sprintArmFBone);
+
+const hitTargets = [
+  meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR,
+  meshTurnSideR, meshTurnSideL, meshTurnBack,
+  meshSprintBody, meshSprintLegF, meshSprintArmF,
+];
 
 // Floating lavender star sparkles for Headpat / Hop / Bounce / Ahoge twang
 const SPARK_N = 22;
@@ -575,6 +645,26 @@ const playground = new YulyaPlayground({
       ahogeSpring.impulse(2.4 * bounceScale);
       if (targetExpr === 'relaxed' || targetExpr === 'surprised') setExpression('happy', 1.8);
     },
+    onThrow: (speed) => {
+      squishSpring.impulse(-1.9 * bounceScale);
+      headSquishSpring.impulse(-1.1 * bounceScale);
+      ahogeSpring.impulse(6.4 * bounceScale);
+      tailL1.impulse(-0.44 * bounceScale);
+      tailR1.impulse(0.44 * bounceScale);
+      setExpression(speed > 5.2 ? 'panic' : 'surprised', 1.3);
+      blushTarget = 0.85;
+      burstSparkles(playground.x, playground.footY + 0.55 * chibiScale);
+    },
+    onWallBounce: (wx, wy, dirX, impactSpeed) => {
+      squishSpring.impulse(Math.min(2.8, 1.15 + impactSpeed * 0.34) * bounceScale);
+      headSquishSpring.impulse(Math.min(2.2, 0.9 + impactSpeed * 0.25) * bounceScale);
+      ahogeSpring.impulse(7.0 * bounceScale);
+      tailL1.impulse((dirX || -1) * 0.55 * bounceScale);
+      tailR1.impulse((dirX || 1) * 0.55 * bounceScale);
+      setExpression('dizzy', 1.35);
+      blushTarget = 0.82;
+      burstSparkles(wx, wy);
+    },
   },
 });
 
@@ -683,10 +773,10 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // Hover highlights: pullable body zones take priority over stage boxes
+  // Hover highlights: pullable body zones take priority over stage boxes (in all 360° views!)
   raycaster.setFromCamera(mouseRaw, camera);
   if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
-    const bz = hipsBone.visible ? bodyPull.hitTest(intersectPt.x, intersectPt.y) : null;
+    const bz = bodyPull.hitTest(intersectPt.x, intersectPt.y);
     bodyPull.hoveredPart = bz ? bz.id : null;
     if (bz) {
       playground.setHoveredBox(null);
@@ -709,8 +799,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
 
-  // 1. Check pullable body-part hitboxes first
-  if (hipsBone.visible && raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+  // 1. Check pullable body-part hitboxes first (Front 3/4 + Side ±90° + Back 180°!)
+  if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
     const bz = bodyPull.hitTest(intersectPt.x, intersectPt.y);
     if (bz && bz.kind === 'pull') {
       pullPendingZone = bz;
@@ -814,8 +904,10 @@ window.addEventListener('pointerup', (e) => {
 
   if (wasPicked) {
     if (isPlaygroundActive()) {
-      playground.showEmote('Whee! ✨', 1.0);
-      setExpression('surprised', 0.7);
+      if (Math.hypot(playground.throwVx, playground.throwVy) <= 1.85) {
+        playground.showEmote('Whee! ✨', 1.0);
+        setExpression('surprised', 0.7);
+      }
       return;
     }
     posXSpring.target = 0;
@@ -1005,6 +1097,11 @@ window.__chibiDebug = {
     pgState: playground.state,
     pgOnPlatform: playground.onPlatform ? playground.onPlatform.id : null,
     pgBoxCount: playground.boxes.length,
+    pgSprintBlend: +playground.sprintBlend.toFixed(3),
+    pgThrown: playground.thrown,
+    pgTumbleAngle: +playground.tumbleAngle.toFixed(3),
+    showSideSprint: sprintGroup.visible,
+    zoneLabels: bodyPull.zones.map((z) => z.label).filter(Boolean),
     showHitboxes: playground.showHitboxes,
     bodyX: +torsoWarpUniforms.uBodyX.value.toFixed(3),
     bodyY: +torsoWarpUniforms.uBodyY.value.toFixed(3),
@@ -1027,6 +1124,7 @@ let timeAcc = 0;
 let nextBlinkAt = 2.6;
 let blinkProgress = -1;
 let currentBlink = 0;
+let sprintTurnSmooth = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -1390,14 +1488,27 @@ function animate() {
     legRLift = Math.max(0, pLegR.y * 0.08);
   }
 
-  // Root placement & platform-aware studio shadow
+  // 2c. High-speed 90° Side-Profile Sprint transition when racing across playground
+  const wantSprintTurn = (pgState && pgState.grounded && pgState.state === 'WALK' && pgState.sprintBlend > 0.28)
+    ? pgState.facing * 90.0
+    : 0.0;
+  const turnRate = wantSprintTurn !== 0 ? 14.5 : 13.0;
+  sprintTurnSmooth += (wantSprintTurn - sprintTurnSmooth) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-turnRate * dt)));
+  if (Math.abs(sprintTurnSmooth) < 0.25 && wantSprintTurn === 0) sprintTurnSmooth = 0;
+  if (Math.abs(sprintTurnSmooth) > 0.01 && manualTurnDeg === 0) {
+    modeTurnDeg = sprintTurnSmooth;
+  }
+
+  // Root placement, tumble tilt & platform-aware studio shadow
   if (pgState) {
     chibiRoot.position.set(pgState.x, pgState.footY + (0.84 + hopY + sitDropY) * chibiScale, 0);
+    chibiRoot.rotation.z = pgState.tumbleAngle || 0;
     shadowMesh.position.set(pgState.x, pgState.shadowY + 0.005, 0);
     const shScale = Math.max(0.36, 1.0 - pgState.heightAboveShadow * 0.46) * chibiScale * (pgState.state === 'SIT' ? 0.86 : 1.0);
     shadowMesh.scale.set(shScale, shScale, 1);
   } else {
     chibiRoot.position.set(rx, ry + hopY + sitDropY, 0);
+    chibiRoot.rotation.z = 0;
     shadowMesh.position.set(rx, -0.84, 0);
     const shScale = Math.max(0.45, 1.0 - (ry + hopY) * 0.42);
     shadowMesh.scale.set(shScale, shScale, 1);
@@ -1417,11 +1528,13 @@ function animate() {
   const showSideR = totalTurnDeg >= 56.0 && totalTurnDeg <= 130.0;
   const showSideL = totalTurnDeg <= -56.0 && totalTurnDeg >= -130.0;
   const showBack  = absDeg > 130.0;
+  const showSideSprint = !showFront && !showBack && pgState && pgState.state === 'WALK' && pgState.sprintBlend > 0.26 && manualTurnDeg === 0;
 
   hipsBone.visible = showFront;
-  meshTurnSideR.visible = showSideR;
-  meshTurnSideL.visible = showSideL;
+  meshTurnSideR.visible = showSideR && !showSideSprint;
+  meshTurnSideL.visible = showSideL && !showSideSprint;
   meshTurnBack.visible = showBack;
+  sprintGroup.visible = showSideSprint;
 
   const frontDegYaw = THREE.MathUtils.clamp(totalTurnDeg / 50.0, -1.05, 1.05);
   const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + modeTurnYaw, -1.05, 1.05);
@@ -1429,6 +1542,42 @@ function animate() {
   if (showFront) {
     const fFrac = Math.min(1.0, absDeg / 56.0);
     hipsBone.scale.set(1.0 - fFrac * fFrac * 0.14, 1.0, 1.0);
+  } else if (showSideSprint) {
+    // High-energy articulated 90° anime sprint cycle!
+    const f = pgState.facing >= 0 ? 1 : -1;
+    const spPh = t * 11.8;
+    const sCycle = Math.sin(spPh);
+    const cCycle = Math.cos(spPh);
+    const dashBob = Math.abs(Math.sin(spPh)) * 0.042;
+    const legF = sCycle * 0.56;
+    const legB = -sCycle * 0.54;
+
+    sprintGroup.scale.set(f, 1.0, 1.0);
+    sprintBodyBone.position.set(bodyLocalX, bodyLocalY + dashBob, 0);
+    sprintBodyBone.rotation.z = -0.145 - Math.abs(sCycle) * 0.025;
+
+    sprintLegFBone.rotation.z = legF;
+    sprintLegBBone.rotation.z = legB;
+    // Knee bends crisply upward when leg trails back or lifts through passing phase!
+    matSprintLegF.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legF * 0.85 + Math.max(0, cCycle) * 0.45, 0, 1.15);
+    matSprintLegB.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legB * 0.85 + Math.max(0, -cCycle) * 0.45, 0, 1.15);
+    matSprintLegF.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(cCycle * 0.55, -0.6, 0.8);
+    matSprintLegB.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(-cCycle * 0.55, -0.6, 0.8);
+
+    // Opposite arms pump dynamically with stride
+    sprintArmFBone.rotation.z = -legF * 0.96;
+    sprintArmBBone.rotation.z = -legB * 0.92;
+
+    // Billowing twin-tail + reactive hair pull + ahoge bounce
+    const tailActivePull = f > 0 ? pTailL : pTailR;
+    matSprintBody.uniforms.uTime.value = t * 1.9;
+    matSprintBody.uniforms.uBreath.value = breath;
+    matSprintBody.uniforms.uSwayL.value = tailL1.value - 0.58 - Math.sin(spPh - 0.5) * 0.24;
+    matSprintBody.uniforms.uSwayR.value = tailR1.value;
+    matSprintBody.uniforms.uAhoge.value = ahogeSpring.value + Math.sin(spPh) * 0.6;
+    matSprintBody.uniforms.uLeanX.value = -0.15;
+    matSprintBody.uniforms.uPullL.value.set(tailActivePull.x * f, tailActivePull.y);
+    matSprintBody.uniforms.uPullAhoge.value.set(pAhoge.x * f, pAhoge.y);
   } else if (showSideR || showSideL) {
     const sideOff = (absDeg - 90.0) / 38.0;
     const sMesh = showSideR ? meshTurnSideR : meshTurnSideL;
@@ -1441,6 +1590,9 @@ function animate() {
     sMat.uniforms.uSwayR.value = tailR1.value + (activeMode === 'turn' ? 0.35 : 0);
     sMat.uniforms.uAhoge.value = ahogeSpring.value;
     sMat.uniforms.uLeanX.value = bodySmooth.x * 0.4 + sideOff * 0.18;
+    sMat.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
+    sMat.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
+    sMat.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
   } else if (showBack) {
     const backOff = (180.0 - absDeg) / 50.0;
     const bSign = Math.sign(totalTurnDeg) || 1;
@@ -1452,6 +1604,9 @@ function animate() {
     matTurnBack.uniforms.uSwayR.value = tailR1.value + (activeMode === 'turn' ? -0.30 : 0);
     matTurnBack.uniforms.uAhoge.value = ahogeSpring.value;
     matTurnBack.uniforms.uLeanX.value = -bodySmooth.x * 0.45 + bSign * backOff * 0.18;
+    matTurnBack.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
+    matTurnBack.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
+    matTurnBack.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
   }
 
   bodyBendSpring.target = bodySmooth.x * parallaxScale + modeBodyX + (showFront ? frontDegYaw * 0.25 : 0);
@@ -1695,14 +1850,19 @@ function animate() {
 
   renderer.render(scene, camera);
 
-  // Update body-part hitboxes and run ONE unified per-frame overlay pass (prevents accumulation in Full/Face/Eyes/Turnaround!)
+  // Update body-part hitboxes across all 360° views & render ONE unified overlay pass per frame
   scene.updateMatrixWorld(true);
-  bodyPull.updateZones({ ahogeBone, headBone, armLBone, armRBone, legLBone, legRBone, tailLBone, tailRBone, torsoBone }, chibiScale);
+  if (hipsBone.visible) {
+    bodyPull.updateZones({ ahogeBone, headBone, armLBone, armRBone, legLBone, legRBone, tailLBone, tailRBone, torsoBone }, chibiScale);
+  } else {
+    const turnTag = showBack ? 'back' : (showSideSprint ? (pgState.facing < 0 ? 'side_l' : 'side_r') : (showSideL ? 'side_l' : 'side_r'));
+    bodyPull.updateTurnZones(turnTag, turnHitAnchor, chibiScale);
+  }
   playground.clearHitboxCanvas();
   const toScreen = (wx, wy) => playground.worldToScreen(wx, wy, camState);
   if (playground.showHitboxes) {
     if (pgState) playground.drawHitboxes(camState);
-    if (hipsBone.visible) bodyPull.drawOverlay(playground.hctx, toScreen, true);
+    bodyPull.drawOverlay(playground.hctx, toScreen, true);
   } else if (bodyPull.activePart) {
     bodyPull.drawOverlay(playground.hctx, toScreen, false);
   }

@@ -28,6 +28,19 @@ const SIMPLE_FRAG = `
   }
 `;
 
+const TINT_OPACITY_FRAG = `
+  uniform sampler2D uTex;
+  uniform float uTint;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    vec4 c = texture2D(uTex, vUv);
+    if (c.a < 0.01) discard;
+    gl_FragColor = vec4(c.rgb * uTint, c.a * uOpacity);
+    #include <colorspace_fragment>
+  }
+`;
+
 const ROT2_GLSL = `
   vec2 rot2(vec2 p, float a) {
     float c = cos(a), s = sin(a);
@@ -597,6 +610,7 @@ export function createRigShaders(renderer) {
       transparent: true,
       depthTest: false,
       depthWrite: false,
+      side: THREE.DoubleSide,
       uniforms: {
         uTex: { value: loadTex(url) },
         uTime: { value: 0 },
@@ -606,9 +620,15 @@ export function createRigShaders(renderer) {
         uAhoge: { value: 0 },
         uLeanX: { value: 0 },
         uMode: { value: modeFlag }, // +1 = Side R, -1 = Side L, 0 = Back
+        uPullL: { value: new THREE.Vector2(0, 0) },
+        uPullR: { value: new THREE.Vector2(0, 0) },
+        uPullAhoge: { value: new THREE.Vector2(0, 0) },
+        uTint: { value: 1.0 },
+        uOpacity: { value: 1.0 },
       },
       vertexShader: `
         uniform float uTime, uBreath, uSwayL, uSwayR, uAhoge, uLeanX, uMode;
+        uniform vec2 uPullL, uPullR, uPullAhoge;
         varying vec2 vUv;
         void main() {
           vUv = uv;
@@ -621,35 +641,100 @@ export function createRigShaders(renderer) {
 
           float tailDist = clamp((0.76 - uv.y) / 0.62, 0.0, 1.0);
           float tailBend = tailDist * tailDist;
+          float pullArc = pow(clamp((0.80 - uv.y) / 0.64, 0.0, 1.0), 1.30);
           float breezeL = sin(uTime * 2.2 - tailDist * 3.1 - 0.6) * 0.022;
           float breezeR = sin(uTime * 2.2 - tailDist * 3.1 + 0.6) * 0.022;
 
           if (uMode > 0.5) {
-            float m = smoothstep(0.47, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
-            float dx = (uSwayL * 0.16 + breezeL) * tailBend * m;
-            pos.x += dx;
-            pos.y -= abs(dx) * 0.14;
+            float swayMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+            float pullMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.81, 0.68, uv.y);
+            float dx = (uSwayL * 0.16 + breezeL) * tailBend * swayMask;
+            pos.x += dx + uPullL.x * pullArc * 0.52 * pullMask;
+            pos.y += uPullL.y * pullArc * 0.38 * pullMask - abs(dx) * 0.14;
           } else if (uMode < -0.5) {
-            float m = smoothstep(0.53, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
-            float dx = (uSwayR * 0.16 + breezeR) * tailBend * m;
-            pos.x += dx;
-            pos.y -= abs(dx) * 0.14;
+            float swayMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+            float pullMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.81, 0.68, uv.y);
+            float dx = (uSwayR * 0.16 + breezeR) * tailBend * swayMask;
+            pos.x += dx + uPullR.x * pullArc * 0.52 * pullMask;
+            pos.y += uPullR.y * pullArc * 0.38 * pullMask - abs(dx) * 0.14;
           } else {
-            float mL = smoothstep(0.35, 0.22, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
-            float mR = smoothstep(0.65, 0.78, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
-            float dxL = (uSwayL * 0.15 + breezeL) * tailBend * mL;
-            float dxR = (uSwayR * 0.15 + breezeR) * tailBend * mR;
-            pos.x += dxL + dxR;
-            pos.y -= (abs(dxL) + abs(dxR)) * 0.14;
+            // Back view (180°): flare clearance cleanly past extended hoodie cuffs/fingertips around uv.y ~ 0.31
+            float handClear = 0.068 * exp(-pow((uv.y - 0.31) / 0.09, 2.0));
+            float leftEdge  = 0.315 - handClear;
+            float rightEdge = 0.685 + handClear;
+            float swayL = smoothstep(leftEdge + 0.025, leftEdge - 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+            float swayR = smoothstep(rightEdge - 0.025, rightEdge + 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+            float pullMaskL = smoothstep(leftEdge + 0.015, leftEdge - 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
+            float pullMaskR = smoothstep(rightEdge - 0.015, rightEdge + 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
+            float dxL = (uSwayL * 0.15 + breezeL) * tailBend * swayL;
+            float dxR = (uSwayR * 0.15 + breezeR) * tailBend * swayR;
+            pos.x += dxL + dxR + uPullL.x * pullArc * 0.50 * pullMaskL + uPullR.x * pullArc * 0.50 * pullMaskR;
+            pos.y += uPullL.y * pullArc * 0.36 * pullMaskL + uPullR.y * pullArc * 0.36 * pullMaskR - (abs(dxL) + abs(dxR)) * 0.14;
           }
 
-          float ahMask = smoothstep(0.87, 0.96, uv.y);
-          pos.x += (uAhoge * 0.025 + sin(uTime * 3.1) * 0.008) * ahMask;
+          float ahMask = smoothstep(0.905, 0.965, uv.y);
+          pos.x += (uAhoge * 0.025 + sin(uTime * 3.1) * 0.008 + uPullAhoge.x * 0.28) * ahMask;
+          pos.y += uPullAhoge.y * 0.24 * ahMask;
 
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
-      fragmentShader: SIMPLE_FRAG,
+      fragmentShader: TINT_OPACITY_FRAG,
+    });
+  }
+
+  /** Layered 90° Side-Sprint leg shader with articulated hip pivot + subtle knee kickbend. */
+  function makeTurnSideLegWarpMat(url, tint = 1.0) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTex: { value: loadTex(url) },
+        uTint: { value: tint },
+        uOpacity: { value: 1.0 },
+        uKneeBend: { value: 0 },
+        uAnklePitch: { value: 0 },
+      },
+      vertexShader: `
+        uniform float uKneeBend, uAnklePitch;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          float shin = smoothstep(0.19, 0.03, uv.y);
+          float toe = smoothstep(0.10, 0.02, uv.y);
+          pos.x -= uKneeBend * shin * shin * 0.14;
+          pos.y += abs(uKneeBend) * shin * 0.045;
+          pos.y += uAnklePitch * toe * 0.025;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: TINT_OPACITY_FRAG,
+    });
+  }
+
+  /** Layered 90° Side-Sprint arm shader with subtle depth tinting for back/front separation. */
+  function makeTurnSideArmWarpMat(url, tint = 1.0) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTex: { value: loadTex(url) },
+        uTint: { value: tint },
+        uOpacity: { value: 1.0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: TINT_OPACITY_FRAG,
     });
   }
 
@@ -668,5 +753,7 @@ export function createRigShaders(renderer) {
     makeLive2DEyeMat,
     makeCascadedTailMat,
     makeTurnViewWarpMat,
+    makeTurnSideLegWarpMat,
+    makeTurnSideArmWarpMat,
   };
 }
