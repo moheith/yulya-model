@@ -91,6 +91,9 @@ export class YulyaPlayground {
     this.lastCam = { x: 0.40, y: 0.22, z: 7.5 };
     this.chibiScale = 0.68;
 
+    // Cached draw state for end-of-frame synchronized hitbox overlay rendering
+    this._lastHitboxFrame = null;
+
     this.resetLayout();
     this.resize();
   }
@@ -153,9 +156,17 @@ export class YulyaPlayground {
     }
   }
 
+  clearHitboxCanvas() {
+    const ctx = this.hctx;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.hitboxCanvas.width, this.hitboxCanvas.height);
+    ctx.restore();
+  }
+
   setShowHitboxes(on) {
     this.showHitboxes = on;
-    if (!on) this.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    if (!on) this.clearHitboxCanvas();
   }
 
   showEmote(text, dur = 1.6) {
@@ -650,7 +661,7 @@ export class YulyaPlayground {
       this.grounded = false;
       this.onPlatform = null;
       this._updateEmotePos(cam, bodyH);
-      if (this.showHitboxes) this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
+      this._lastHitboxFrame = { plats, bodyHalfW, bodyH, footHalfW };
       return this._exportState();
     }
 
@@ -664,7 +675,7 @@ export class YulyaPlayground {
 
     if (frozen) {
       this._updateEmotePos(cam, bodyH);
-      if (this.showHitboxes) this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
+      this._lastHitboxFrame = { plats, bodyHalfW, bodyH, footHalfW };
       return this._exportState();
     }
 
@@ -932,11 +943,16 @@ export class YulyaPlayground {
     }
 
     this._updateEmotePos(cam, bodyH);
-    if (this.showHitboxes) {
-      this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
-    }
+    this._lastHitboxFrame = { plats, bodyHalfW, bodyH, footHalfW };
 
     return this._exportState();
+  }
+
+  /** Render platform & character AABB hitboxes synchronized to the active frame's camera. */
+  drawHitboxes(cam = this.lastCam) {
+    if (!this._lastHitboxFrame) return;
+    const { plats, bodyHalfW, bodyH, footHalfW } = this._lastHitboxFrame;
+    this._drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW);
   }
 
   _updateEmotePos(cam, bodyH) {
@@ -948,7 +964,6 @@ export class YulyaPlayground {
 
   _drawHitboxes(plats, cam, bodyHalfW, bodyH, footHalfW) {
     const ctx = this.hctx;
-    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
     // Draw Floor Hitbox Line
     const flY = this.worldToScreen(0, this.bounds.floorY, cam).y;

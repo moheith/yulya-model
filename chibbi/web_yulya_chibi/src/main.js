@@ -1695,14 +1695,16 @@ function animate() {
 
   renderer.render(scene, camera);
 
-  // Update body-part hitboxes & draw overlay (always clearing ghost pull tethers when Show Hitboxes is off!)
+  // Update body-part hitboxes and run ONE unified per-frame overlay pass (prevents accumulation in Full/Face/Eyes/Turnaround!)
   scene.updateMatrixWorld(true);
   bodyPull.updateZones({ ahogeBone, headBone, armLBone, armRBone, legLBone, legRBone, tailLBone, tailRBone, torsoBone }, chibiScale);
-  if (!playground.showHitboxes) {
-    playground.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-  }
-  if (playground.showHitboxes || bodyPull.activePart) {
-    bodyPull.drawOverlay(playground.hctx, (wx, wy) => playground.worldToScreen(wx, wy, camState), playground.showHitboxes);
+  playground.clearHitboxCanvas();
+  const toScreen = (wx, wy) => playground.worldToScreen(wx, wy, camState);
+  if (playground.showHitboxes) {
+    if (pgState) playground.drawHitboxes(camState);
+    if (hipsBone.visible) bodyPull.drawOverlay(playground.hctx, toScreen, true);
+  } else if (bodyPull.activePart) {
+    bodyPull.drawOverlay(playground.hctx, toScreen, false);
   }
 
   if (frameCount === 2 || frameCount % 25 === 0) {
