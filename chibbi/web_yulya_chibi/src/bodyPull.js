@@ -1,23 +1,12 @@
+/**
+ * Per-part interactive body hitboxes and elastic rubber-band pull physics.
+ *
+ * Tracks 10 anatomy-locked world-space zones on Chibi Yulya (`ahoge`, `cheek_l/r`,
+ * `arm_l/r`, `leg_l/r`, `tail_l/r`, `head_top`, `torso`) and drives damped `Spring2D`
+ * rebound whenever a pulled cheek, limb, twin-tail, or ahoge is released.
+ */
 import * as THREE from 'three';
-
-class Spring2D {
-  constructor(k = 190, d = 11) {
-    this.x = 0; this.y = 0;
-    this.vx = 0; this.vy = 0;
-    this.tx = 0; this.ty = 0;
-    this.k = k; this.d = d;
-  }
-  impulse(dx, dy) { this.vx += dx; this.vy += dy; }
-  step(dt) {
-    const ax = (this.tx - this.x) * this.k - this.vx * this.d;
-    const ay = (this.ty - this.y) * this.k - this.vy * this.d;
-    this.vx += ax * dt;
-    this.vy += ay * dt;
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-    return this;
-  }
-}
+import { Spring2D } from './springs.js';
 
 const _tmpV = new THREE.Vector3();
 
@@ -41,7 +30,6 @@ export class YulyaBodyPull {
     this.cursorWorld = { x: 0, y: 0 };
     this.anchorWorld = { x: 0, y: 0 };
     this.pullStartWorld = { x: 0, y: 0 };
-    this.pullStrength = 0; // 0..1 normalized pull intensity
     this.patCombo = 0;
     this.patResetTimer = 0;
     this.shakeEnergy = 0;
@@ -129,7 +117,6 @@ export class YulyaBodyPull {
     this.pullStartWorld = { x: wx, y: wy };
     this.cursorWorld = { x: wx, y: wy };
     this.anchorWorld = { x: zone.ax, y: zone.ay };
-    this.pullStrength = 0.2;
     const meta = PULL_REACTIONS[zone.id];
     const emote = meta ? meta.emotes[Math.floor(Math.random() * meta.emotes.length)] : '';
     return { meta, emote };
@@ -159,18 +146,20 @@ export class YulyaBodyPull {
       sp.y = sp.ty = dy;
       sp.vx = 0; sp.vy = 0;
     }
-    this.pullStrength = THREE.MathUtils.clamp(Math.hypot(dx, dy) / 0.55, 0.2, 1.0);
+  }
+
+  resetAll() {
+    this.activePart = null;
+    Object.values(this.springs).forEach((s) => s.reset());
   }
 
   endPull() {
     const prev = this.activePart;
     if (prev && this.springs[prev]) {
-      // Snap-back elastic impulse for juicy rubbery rebound!
       const sp = this.springs[prev];
       sp.impulse(-sp.x * 4.5, -sp.y * 4.5);
     }
     this.activePart = null;
-    this.pullStrength = 0;
     return prev;
   }
 
@@ -198,7 +187,6 @@ export class YulyaBodyPull {
         const scale = dist > 1e-4 ? softDist / dist : 0;
         sp.tx = rawDx * scale;
         sp.ty = rawDy * scale;
-        this.pullStrength = THREE.MathUtils.clamp(softDist / (maxPull * 0.75), 0.15, 1.0);
       } else {
         sp.tx = 0;
         sp.ty = 0;

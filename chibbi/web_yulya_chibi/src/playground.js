@@ -1,3 +1,11 @@
+/**
+ * Interactive 2D AABB Hitbox Playground & Autonomous Shimeji Platformer Engine.
+ *
+ * Projects live DOM platform cards (`.stage-box` + `.title-block`) into Three.js
+ * `z = 0` world-space AABBs every frame, resolves swept X/Y solid & one-way
+ * collisions, drives bounce pads, moving-platform carry, inline text editing,
+ * keyboard controls (`A/D`, `Space`, `S`), and autonomous exploring/sitting AI.
+ */
 import * as THREE from 'three';
 
 const FOV_HALF_TAN = Math.tan(THREE.MathUtils.degToRad(26) * 0.5);
@@ -59,7 +67,6 @@ export class YulyaPlayground {
     // FSM State: 'IDLE' | 'WALK' | 'JUMP' | 'FALL' | 'SIT' | 'PICKED'
     this.state = 'IDLE';
     this.stateTimer = 0;
-    this.sitEdgeDir = 0; // -1 left edge, +1 right edge, 0 center
 
     // Emote bubble timer
     this.emoteTimer = 0;
@@ -298,8 +305,6 @@ export class YulyaPlayground {
       h: cfg.h,
       springY: 0,
       springVel: 0,
-      prevWorldX: 0,
-      prevWorldTop: 0,
       worldRect: { left: 0, right: 0, top: 0, bottom: 0, cx: 0, cy: 0, w: 0, h: 0 },
     };
     this._applyBoxDOM(box);
@@ -472,7 +477,6 @@ export class YulyaPlayground {
     this.stateTimer = 0;
     this.ai.goal = 'sit';
     this.ai.timer = 6.0;
-    this.sitEdgeDir = 0;
     this.showEmote('Comfy ♡', 1.5);
     this.cb.onSit?.();
   }
@@ -566,7 +570,7 @@ export class YulyaPlayground {
     return allPlats;
   }
 
-  _pickNextAIGoal(plats) {
+  _pickNextAIGoal() {
     this.ai.userCommanded = false;
     const roll = Math.random();
     const stageBoxes = this.boxes;
@@ -697,7 +701,7 @@ export class YulyaPlayground {
       if (allowWander) {
         this.ai.timer -= dt;
         if (this.ai.timer <= 0) {
-          this._pickNextAIGoal(plats);
+          this._pickNextAIGoal();
         }
 
         if (this.ai.goal === 'walk_to' || this.ai.goal === 'jump_to') {
@@ -919,14 +923,6 @@ export class YulyaPlayground {
       this.coyoteTimer = 0.11;
       if (this.state !== 'SIT') {
         this.state = Math.abs(this.vx) > 0.12 ? 'WALK' : 'IDLE';
-      } else {
-        // Compute whether sitting near left/right edge of box for cute edge-facing look
-        if (this.onPlatform) {
-          const r = this.onPlatform.worldRect;
-          this.sitEdgeDir = this.x < r.left + r.w * 0.32 ? -1 : this.x > r.right - r.w * 0.32 ? 1 : 0;
-        } else {
-          this.sitEdgeDir = 0;
-        }
       }
     } else {
       this.onPlatform = null;
