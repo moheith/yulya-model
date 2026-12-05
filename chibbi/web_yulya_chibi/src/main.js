@@ -862,6 +862,7 @@ const LEG_R_BASE = { x: 42 * PX, y: -24 * PX };
 
 const walkLiftH = legH * 0.96, walkLiftW = walkLiftH * (387 / 646);
 const walkStepH = legH * 1.03, walkStepW = walkStepH * (365 / 712);
+const sitLegH   = legH * 0.95, sitLegW   = sitLegH * (248 / 616);
 
 function buildWalkLegAttachments(side) {
   // Right-facing 3/4 walk sprites (`_r`) used for cohesive 3/4 right walk cycle!
@@ -875,13 +876,19 @@ function buildWalkLegAttachments(side) {
   liftMesh.renderOrder = 2;
   liftMesh.visible = false;
 
-  // Mirrored lift boot (`_l`) for symmetrical mid-air Happy Hop kicks!
+  // Dedicated chunky front-view Sitting Legs (foreshortened knee dome + forward-pointing purple boot!)
+  const sitMat = makeSpriteMat(side === 'l' ? '/rig_parts/part_leg_sit_l.png' : '/rig_parts/part_leg_sit_r.png');
+  const sitMesh = new THREE.Mesh(makePivotedGeo(sitLegW, sitLegH, 0.50, 0.15), sitMat);
+  sitMesh.renderOrder = 2;
+  sitMesh.visible = false;
+
+  // Mirrored lift boot (`_l`) retained for compatibility
   const hopLiftMat = makeSpriteMat(side === 'l' ? '/rig_parts/part_leg_walk_lift_l.png' : '/rig_parts/part_leg_walk_lift_r.png');
   const hopLiftMesh = new THREE.Mesh(makePivotedGeo(walkLiftW, walkLiftH, side === 'l' ? 0.69 : 0.31, 0.14), hopLiftMat);
   hopLiftMesh.renderOrder = 2;
   hopLiftMesh.visible = false;
 
-  return { stepMesh, liftMesh, hopLiftMesh };
+  return { stepMesh, liftMesh, sitMesh, hopLiftMesh };
 }
 
 const matLegL = makeLegWarpMat('/rig_parts/part_leg_l.png', -1, legH);
@@ -891,7 +898,7 @@ const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), 
 meshLegL.renderOrder = 2;
 legLBone.add(meshLegL);
 const walkLegL = buildWalkLegAttachments('l');
-legLBone.add(walkLegL.stepMesh, walkLegL.liftMesh, walkLegL.hopLiftMesh);
+legLBone.add(walkLegL.stepMesh, walkLegL.liftMesh, walkLegL.sitMesh, walkLegL.hopLiftMesh);
 hipsBone.add(legLBone);
 
 const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
@@ -901,7 +908,7 @@ const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), 
 meshLegR.renderOrder = 2;
 legRBone.add(meshLegR);
 const walkLegR = buildWalkLegAttachments('r');
-legRBone.add(walkLegR.stepMesh, walkLegR.liftMesh, walkLegR.hopLiftMesh);
+legRBone.add(walkLegR.stepMesh, walkLegR.liftMesh, walkLegR.sitMesh, walkLegR.hopLiftMesh);
 hipsBone.add(legRBone);
 
 // Torso Bone (`24x32` Curved Spine C-Bend Warp Deformer: Torso=6 -> Connected Neck/Collarbone=7 -> Front Collar=8!)
@@ -1832,6 +1839,8 @@ function animate() {
   let legRStrideX = 0;
   let legLScale = 1.0;
   let legRScale = 1.0;
+  let legLScaleY = 1.0;
+  let legRScaleY = 1.0;
   let kneeLTarget = 0;
   let kneeRTarget = 0;
   let ankleLTarget = 0;
@@ -1860,59 +1869,88 @@ function animate() {
     tailL1.impulse((-rvx * 0.05 + rvy * 0.015) * bounceScale);
     tailR1.impulse((-rvx * 0.05 - rvy * 0.015) * bounceScale);
   } else if (pgState && (pgState.state === 'JUMP' || pgState.state === 'FALL')) {
-    // Dynamic 2D Platformer Jump / Fall / Bounce-Pad Mid-Air Pose!
+    // Clean Chunky-Chibi Mid-Air Jump & Fall Animation (Canonical Boots + Smooth Knee/Ankle Warp — ZERO Crossed Scissors!)
     forceUngrounded = true;
     const rising = pgState.vy > 0.15;
     const f = pgState.facing;
-    legLMode = 'hop_lift';
-    legRMode = 'hop_lift';
-    squishSpring.target = rising ? -0.14 * bounceScale : 0.06 * bounceScale;
+    const movingHoriz = Math.abs(pgState.vx) > 0.35;
+    legLMode = 'stand';
+    legRMode = 'stand';
+    squishSpring.target = rising ? -0.14 * bounceScale : 0.05 * bounceScale;
+
     useWaveArmL = rising && pgState.vy > 2.4;
     useWaveArmR = rising && pgState.vy > 2.4;
     if (useWaveArmL) {
-      armLBaseRot = -0.36;
-      armRBaseRot =  0.36;
-      waveHandLRot =  0.36;
-      waveHandRRot = -0.36;
+      armLBaseRot = -0.34;
+      armRBaseRot =  0.34;
+      waveHandLRot =  0.34;
+      waveHandRRot = -0.34;
     } else {
-      armLBaseRot = rising ? -0.58 : -0.34 + Math.sin(t * 9.0) * 0.12;
-      armRBaseRot = rising ?  0.58 :  0.34 - Math.sin(t * 9.0) * 0.12;
+      armLBaseRot = rising ? -0.52 : -0.28 + Math.sin(t * 8.5) * 0.10;
+      armRBaseRot = rising ?  0.52 :  0.28 - Math.sin(t * 8.5) * 0.10;
       elbowLTarget = 0.24;
       elbowRTarget = 0.24;
     }
-    legLRot = rising ? 0.18 : 0.12 + Math.sin(t * 10.0) * 0.10;
-    legRRot = rising ? -0.18 : -0.12 - Math.sin(t * 10.0) * 0.10;
-    legLStrideX =  10 * PX;
-    legRStrideX = -10 * PX;
-    legLLift = rising ? 0.045 : 0.025;
-    legRLift = rising ? 0.045 : 0.025;
-    modeTurnYaw = f * 0.34;
-    modeBodyX = f * 0.18;
-    modeTilt = -f * 0.06;
-    tailL1.impulse((-pgState.vx * 0.022 + pgState.vy * 0.014) * bounceScale);
-    tailR1.impulse((-pgState.vx * 0.022 - pgState.vy * 0.014) * bounceScale);
+
+    if (rising) {
+      if (movingHoriz) {
+        // Directional Anime Running Leap: lead knee lifts cleanly forward-up, back leg trails cleanly behind!
+        if (f > 0) {
+          legRRot =  0.28; legRLift = 0.052; kneeRTarget = 0.34; ankleRTarget = 0.18; legRScaleY = 0.90;
+          legLRot = -0.22; legLLift = 0.012; kneeLTarget = 0.20; ankleLTarget = 0.24; legLScaleY = 0.98;
+        } else {
+          legLRot = -0.28; legLLift = 0.052; kneeLTarget = 0.34; ankleLTarget = 0.18; legLScaleY = 0.90;
+          legRRot =  0.22; legRLift = 0.012; kneeRTarget = 0.20; ankleRTarget = 0.24; legRScaleY = 0.98;
+        }
+      } else {
+        // Straight-Up / Bounce Pad Cheerful Star-Hop: chunky boots angled cleanly OUTWARD in a wide cute V!
+        legLRot = -0.24; legRRot = 0.24;
+        legLLift = 0.032; legRLift = 0.032;
+        kneeLTarget = 0.22; kneeRTarget = 0.22;
+        ankleLTarget = 0.22; ankleRTarget = 0.22;
+        legLScaleY = 0.93; legRScaleY = 0.93;
+      }
+    } else {
+      // Buoyant Mid-Air Descent: legs smoothly unfold downward with gentle outward balance + tiny flutter!
+      const fl = Math.sin(t * 9.5) * 0.045;
+      const trail = THREE.MathUtils.clamp(-pgState.vx * 0.07, -0.14, 0.14);
+      legLRot = -0.11 + trail + fl;
+      legRRot =  0.11 + trail - fl;
+      legLLift = 0.014; legRLift = 0.014;
+      kneeLTarget = 0.12; kneeRTarget = 0.12;
+      ankleLTarget = 0.16; ankleRTarget = 0.16;
+    }
+
+    modeTurnYaw = movingHoriz ? f * 0.32 : 0.0;
+    modeBodyX = movingHoriz ? f * 0.16 : 0.0;
+    modeTilt = movingHoriz ? -f * 0.06 : 0.0;
+    tailL1.impulse((-pgState.vx * 0.020 + pgState.vy * 0.013) * bounceScale);
+    tailR1.impulse((-pgState.vx * 0.020 - pgState.vy * 0.013) * bounceScale);
   } else if (activeMode === 'sit' || (pgState && pgState.state === 'SIT')) {
-    // Cozy Sitting Pose on Box / Text Card Edge with Cute Alternating Dangling Boot Swings!
+    // Dedicated Studio-Illustrated Front-View Sitting Legs Dangling Cleanly Over Box / Text Ledge!
     forceUngrounded = true;
-    sitDropY = -0.25;
-    const kick = Math.sin(t * 4.2);
-    legLMode = 'hop_lift';
-    legRMode = 'hop_lift';
-    legLRot =  0.16 + kick * 0.24;
-    legRRot = -0.16 + kick * 0.24;
-    legLStrideX =  14 * PX;
-    legRStrideX = -14 * PX;
-    legLLift = 0.032 + Math.max(0, kick) * 0.022;
-    legRLift = 0.032 + Math.max(0, -kick) * 0.022;
-    armLBaseRot =  0.16 + Math.sin(t * 2.0) * 0.04;
-    armRBaseRot = -0.16 - Math.sin(t * 2.0) * 0.04;
-    elbowLTarget = 0.32;
-    elbowRTarget = 0.32;
-    wristLTarget = 0.12;
-    wristRTarget = -0.12;
-    squishSpring.target = (0.07 + Math.sin(t * 2.2) * 0.03) * bounceScale;
-    modeTilt = Math.sin(t * 1.45) * 0.055;
-    modeBodyZ = Math.sin(t * 1.45) * 0.14;
+    sitDropY = -0.22;
+    const kick = Math.sin(t * 3.4);
+    legLMode = 'sit';
+    legRMode = 'sit';
+    // Natural front-view bench kick: alternating forward/back depth foreshortening + gentle outward sway (ZERO crossing!)
+    legLScaleY = 0.94 + kick * 0.08;
+    legRScaleY = 0.94 - kick * 0.08;
+    legLRot = -0.045 + kick * 0.055;
+    legRRot =  0.045 + kick * 0.055;
+    legLStrideX =  3 * PX;
+    legRStrideX = -3 * PX;
+    legLLift = 0.018 + Math.max(0, kick) * 0.022;
+    legRLift = 0.018 + Math.max(0, -kick) * 0.022;
+    armLBaseRot =  0.15 + Math.sin(t * 2.0) * 0.04;
+    armRBaseRot = -0.15 - Math.sin(t * 2.0) * 0.04;
+    elbowLTarget = 0.30;
+    elbowRTarget = 0.30;
+    wristLTarget = 0.10;
+    wristRTarget = -0.10;
+    squishSpring.target = (0.06 + Math.sin(t * 2.2) * 0.03) * bounceScale;
+    modeTilt = Math.sin(t * 1.45) * 0.05;
+    modeBodyZ = Math.sin(t * 1.45) * 0.12;
   } else if (pgState && pgState.state === 'WALK') {
     // Live Playground Walking (Left OR Right across Floor, Boxes & Text Cards!)
     forceUngrounded = true;
@@ -1967,20 +2005,19 @@ function animate() {
       armLBaseRot = -0.22 - air * 0.65;
       armRBaseRot =  0.22 + air * 0.65;
     }
-    // Mid-air adorable illustrated bent-knee lifted boots!
-    if (air > 0.35) {
-      legLMode = 'hop_lift';
-      legRMode = 'hop_lift';
-      legLRot =  0.14 + air * 0.08;
-      legRRot = -0.14 - air * 0.08;
-      legLStrideX =  10 * PX;
-      legRStrideX = -10 * PX;
-      legLLift = air * 0.035;
-      legRLift = air * 0.035;
-    } else {
-      legLRot = -0.06;
-      legRRot =  0.06;
-    }
+    // Clean chunky-chibi outward V-hop legs (ZERO crossed boots!)
+    legLMode = 'stand';
+    legRMode = 'stand';
+    legLRot = -0.05 - air * 0.22;
+    legRRot =  0.05 + air * 0.22;
+    legLLift = air * 0.032;
+    legRLift = air * 0.032;
+    kneeLTarget = air * 0.22;
+    kneeRTarget = air * 0.22;
+    ankleLTarget = air * 0.22;
+    ankleRTarget = air * 0.22;
+    legLScaleY = 1.0 - air * 0.06;
+    legRScaleY = 1.0 - air * 0.06;
     modeTilt = Math.sin(t * 2.6 * Math.PI) * 0.08;
     modeBodyZ = Math.sin(t * 2.6 * Math.PI) * 0.35;
   } else if (activeMode === 'wave') {
@@ -2230,10 +2267,11 @@ function animate() {
   legWarpUniforms.uHipShiftY.value = hipShiftY;
   legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * (debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 16.0));
 
-  // Swap cleanly between Grounded Standing Legs & Studio-Illustrated Walk / Hop Legs!
+  // Swap cleanly between Grounded Standing Legs, Dedicated Front-Sitting Legs & Walk Legs!
   meshLegL.visible = legLMode === 'stand';
   walkLegL.stepMesh.visible = legLMode === 'walk_step';
   walkLegL.liftMesh.visible = legLMode === 'walk_lift';
+  walkLegL.sitMesh.visible = legLMode === 'sit';
   walkLegL.hopLiftMesh.visible = legLMode === 'hop_lift';
   walkLegL.stepMesh.renderOrder = legLOrder;
   walkLegL.liftMesh.renderOrder = legLOrder;
@@ -2241,6 +2279,7 @@ function animate() {
   meshLegR.visible = legRMode === 'stand';
   walkLegR.stepMesh.visible = legRMode === 'walk_step';
   walkLegR.liftMesh.visible = legRMode === 'walk_lift';
+  walkLegR.sitMesh.visible = legRMode === 'sit';
   walkLegR.hopLiftMesh.visible = legRMode === 'hop_lift';
   walkLegR.stepMesh.renderOrder = legROrder;
   walkLegR.liftMesh.renderOrder = legROrder;
@@ -2249,8 +2288,8 @@ function animate() {
   const turnStanceX = activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + legLStrideX + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + legLLift, 0);
   legRBone.position.set(LEG_R_BASE.x + legRStrideX + turnStanceX * (turnYaw < 0 ? 0.5 : 1.1), LEG_R_BASE.y + legRLift, 0);
-  legLBone.scale.set(legLScale * legFaceSign, legLScale, 1);
-  legRBone.scale.set(legRScale * legFaceSign, legRScale, 1);
+  legLBone.scale.set(legLScale * legFaceSign, legLScale * legLScaleY, 1);
+  legRBone.scale.set(legRScale * legFaceSign, legRScale * legRScaleY, 1);
   matLegL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14;
   matLegR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14;
   legLBone.rotation.z += (legLRot - legLBone.rotation.z) * jLerp;
