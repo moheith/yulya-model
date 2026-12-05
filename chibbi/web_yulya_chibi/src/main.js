@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { YulyaPlayground } from './playground.js';
+import { YulyaBodyPull } from './bodyPull.js';
 
 const canvas = document.getElementById('stage');
 const worldLayer = document.getElementById('world-layer');
@@ -444,6 +445,8 @@ const headWarpUniforms = {
   uBlush: { value: 0.0 },
   uBangsSway: { value: 0.0 },
   uTime: { value: 0.0 },
+  uCheekPullL: { value: new THREE.Vector2(0, 0) },
+  uCheekPullR: { value: new THREE.Vector2(0, 0) },
 };
 
 const matFaceBase = new THREE.ShaderMaterial({
@@ -455,9 +458,12 @@ const matFaceBase = new THREE.ShaderMaterial({
     uAngleX: headWarpUniforms.uAngleX,
     uAngleY: headWarpUniforms.uAngleY,
     uBlush: headWarpUniforms.uBlush,
+    uCheekPullL: headWarpUniforms.uCheekPullL,
+    uCheekPullR: headWarpUniforms.uCheekPullR,
   },
   vertexShader: `
     uniform float uAngleX, uAngleY;
+    uniform vec2 uCheekPullL, uCheekPullR;
     varying vec2 vUv;
     void main() {
       vUv = uv;
@@ -475,6 +481,13 @@ const matFaceBase = new THREE.ShaderMaterial({
       pos.y += -u * uAngleX * 0.008;
       // Subtle vertical jaw roundness
       pos.x += v * uAngleX * -0.009;
+
+      // Elastic mochi Cheek Pinch deformer (smooth radial pull on soft lower cheek contour!)
+      vec2 dL = (uv - vec2(0.28, 0.22)) * vec2(4.4, 4.8);
+      vec2 dR = (uv - vec2(0.72, 0.22)) * vec2(4.4, 4.8);
+      float cL = exp(-dot(dL, dL));
+      float cR = exp(-dot(dR, dR));
+      pos.xy += uCheekPullL * cL * 0.30 + uCheekPullR * cR * 0.30;
 
       gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
     }
@@ -582,6 +595,7 @@ function makeLive2DEyeMat(side) {
       uOpenness: { value: 1.0 },   // 1.0 = wide open, 0.0 = closed wink/blink
       uHappyMix: { value: 0.0 },   // 1.0 = ^ ^ happy laughing arc
       uStarMix: { value: 0.0 },    // 1.0 = glowing golden-white 4-point starry eyes!
+      uOpacity: { value: 1.0 },    // 0.0 when replaced cleanly by comic `><` or `@@` eyes!
       uIrisCenter: { value: new THREE.Vector2(side === 'l' ? 92.0 / 156.0 : 64.0 / 156.0, 1.0 - 71.0 / 126.0) },
     },
     vertexShader: `
@@ -594,7 +608,7 @@ function makeLive2DEyeMat(side) {
     fragmentShader: `
       uniform sampler2D uScleraTex, uIrisTex, uPupilTex, uShineTex, uStarTex, uLashesTex, uWinkTex, uHappyTex;
       uniform vec2 uGaze, uShineJiggle, uIrisCenter;
-      uniform float uOpenness, uHappyMix, uStarMix, uPupilScale;
+      uniform float uOpenness, uHappyMix, uStarMix, uPupilScale, uOpacity;
       varying vec2 vUv;
 
       // Helper: clean alpha-over compositing in premultiplied color space (zero dark edge seams!)
@@ -667,6 +681,7 @@ function makeLive2DEyeMat(side) {
         float closeMix = 1.0 - smoothstep(0.14, 0.34, uOpenness);
         vec4 closedPM = vec4(closedCol.rgb * closedCol.a, closedCol.a);
         vec4 finalPM = mix(openPM, closedPM, closeMix);
+        finalPM *= uOpacity;
         if (finalPM.a < 0.01) discard;
         gl_FragColor = vec4(finalPM.rgb / max(finalPM.a, 0.001), finalPM.a);
         #include <colorspace_fragment>
@@ -1011,7 +1026,7 @@ function featPos(f) {
   };
 }
 
-// L10: Independent Left & Right Live2D Eyes (behind Front Bangs!)
+// L10: Independent Left & Right Live2D Eyes + New Comic Reaction Overlays (Panic `><`, Dizzy `@@`, Hearts, Tears — behind Front Bangs!)
 const fpEyeL = featPos(FEAT.eye_l);
 const matEyeL = makeLive2DEyeMat('l');
 const eyeLGroup = new THREE.Group();
@@ -1019,6 +1034,34 @@ eyeLGroup.position.set(fpEyeL.x, fpEyeL.y, 0);
 const meshEyeL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.w, fpEyeL.h), matEyeL);
 meshEyeL.renderOrder = 10;
 eyeLGroup.add(meshEyeL);
+
+const matSquintL = makeSpriteMat('/rig_parts/feat_eye_squint_l.png');
+matSquintL.uniforms.uOpacity.value = 0.0;
+const meshSquintL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.w * 0.88, fpEyeL.h * 0.96), matSquintL);
+meshSquintL.position.set(0.004, -0.004, 0);
+meshSquintL.renderOrder = 10;
+eyeLGroup.add(meshSquintL);
+
+const matDizzyL = makeSpriteMat('/rig_parts/feat_eye_dizzy.png');
+matDizzyL.uniforms.uOpacity.value = 0.0;
+const meshDizzyL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.h * 0.96, fpEyeL.h * 0.96), matDizzyL);
+meshDizzyL.position.set(0.010, -0.004, 0);
+meshDizzyL.renderOrder = 10;
+eyeLGroup.add(meshDizzyL);
+
+const matHeartL = makeSpriteMat('/rig_parts/feat_eye_heart.png');
+matHeartL.uniforms.uOpacity.value = 0.0;
+const meshHeartL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.h * 0.44, fpEyeL.h * 0.40), matHeartL);
+meshHeartL.position.set(0.014, -0.006, 0);
+meshHeartL.renderOrder = 10;
+eyeLGroup.add(meshHeartL);
+
+const matTearL = makeSpriteMat('/rig_parts/feat_eye_tear_l.png');
+matTearL.uniforms.uOpacity.value = 0.0;
+const meshTearL = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeL.w * 0.64, fpEyeL.h * 0.78), matTearL);
+meshTearL.position.set(-0.018, -0.044, 0);
+meshTearL.renderOrder = 11;
+eyeLGroup.add(meshTearL);
 headBone.add(eyeLGroup);
 
 const fpEyeR = featPos(FEAT.eye_r);
@@ -1028,7 +1071,43 @@ eyeRGroup.position.set(fpEyeR.x, fpEyeR.y, 0);
 const meshEyeR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.w, fpEyeR.h), matEyeR);
 meshEyeR.renderOrder = 10;
 eyeRGroup.add(meshEyeR);
+
+const matSquintR = makeSpriteMat('/rig_parts/feat_eye_squint_r.png');
+matSquintR.uniforms.uOpacity.value = 0.0;
+const meshSquintR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.w * 0.88, fpEyeR.h * 0.96), matSquintR);
+meshSquintR.position.set(-0.004, -0.004, 0);
+meshSquintR.renderOrder = 10;
+eyeRGroup.add(meshSquintR);
+
+const matDizzyR = makeSpriteMat('/rig_parts/feat_eye_dizzy.png');
+matDizzyR.uniforms.uOpacity.value = 0.0;
+const meshDizzyR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.h * 0.96, fpEyeR.h * 0.96), matDizzyR);
+meshDizzyR.position.set(-0.010, -0.004, 0);
+meshDizzyR.renderOrder = 10;
+eyeRGroup.add(meshDizzyR);
+
+const matHeartR = makeSpriteMat('/rig_parts/feat_eye_heart.png');
+matHeartR.uniforms.uOpacity.value = 0.0;
+const meshHeartR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.h * 0.44, fpEyeR.h * 0.40), matHeartR);
+meshHeartR.position.set(-0.014, -0.006, 0);
+meshHeartR.renderOrder = 10;
+eyeRGroup.add(meshHeartR);
+
+const matTearR = makeSpriteMat('/rig_parts/feat_eye_tear_r.png');
+matTearR.uniforms.uOpacity.value = 0.0;
+const meshTearR = new THREE.Mesh(new THREE.PlaneGeometry(fpEyeR.w * 0.64, fpEyeR.h * 0.78), matTearR);
+meshTearR.position.set(0.018, -0.044, 0);
+meshTearR.renderOrder = 11;
+eyeRGroup.add(meshTearR);
 headBone.add(eyeRGroup);
+
+// L14b: Floating Glossy Blue Anime Sweatdrop on upper-right temple (triggered on Cheek Pinch, Arm Pull, Panic, Dizzy!)
+const matSweatdrop = makeSpriteMat('/rig_parts/fx_sweatdrop.png');
+matSweatdrop.uniforms.uOpacity.value = 0.0;
+const sweatdropMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.128), matSweatdrop);
+sweatdropMesh.position.set(0.245, 0.445, 0);
+sweatdropMesh.renderOrder = 14;
+headBone.add(sweatdropMesh);
 
 // L11: Independent Smooth Eyebrows (behind Front Bangs -> peek naturally at every Angle X/Y!)
 const fpBrowL = featPos(FEAT.brow_l);
@@ -1159,21 +1238,25 @@ function burstSparkles(cx, cy) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. ALL 10 LIVE2D EXPRESSIONS, 8 FULL-BODY MOTIONS & CASCADED PHYSICS SPRINGS
+// 3. ALL 14 LIVE2D EXPRESSIONS, 9 FULL-BODY MOTIONS & CASCADED PHYSICS SPRINGS
 // ---------------------------------------------------------------------------
 // `eyeL` = viewer's left eye (Yulya's anatomical right eye)
 // `eyeR` = viewer's right eye (Yulya's anatomical left eye)
 const EXPR_CFG = {
-  relaxed:   { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.00, browTiltL:  0.00, browTiltR:  0.00, pupil: 1.00, blush: 0.00 },
-  happy:     { openL: 0.00, openR: 0.00, happy: 1.0, star: 0.0, mouth: 'happy',     browLift:  0.45, browTiltL:  0.06, browTiltR: -0.06, pupil: 1.05, blush: 0.40 },
-  wink_l:    { openL: 1.00, openR: 0.00, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.15, browTiltL:  0.04, browTiltR: -0.04, pupil: 1.04, blush: 0.25 },
-  wink_r:    { openL: 0.00, openR: 1.00, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.15, browTiltL:  0.04, browTiltR: -0.04, pupil: 1.04, blush: 0.25 },
-  starry:    { openL: 1.00, openR: 1.00, happy: 0.0, star: 1.0, mouth: 'happy',     browLift:  0.55, browTiltL:  0.08, browTiltR: -0.08, pupil: 1.14, blush: 0.55 },
-  surprised: { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, mouth: 'surprised', browLift:  0.85, browTiltL:  0.12, browTiltR: -0.12, pupil: 0.84, blush: 0.20 },
-  pouty:     { openL: 0.78, openR: 0.78, happy: 0.0, star: 0.0, mouth: 'pout',      browLift: -0.35, browTiltL: -0.22, browTiltR:  0.22, pupil: 0.96, blush: 0.65 },
-  shy:       { openL: 0.84, openR: 0.84, happy: 0.0, star: 0.0, mouth: 'smile',     browLift:  0.22, browTiltL:  0.18, browTiltR: -0.18, pupil: 1.06, blush: 1.00 },
-  smug:      { openL: 0.72, openR: 0.72, happy: 0.0, star: 0.0, mouth: 'cat',       browLift:  0.10, browTiltL: -0.10, browTiltR:  0.18, pupil: 0.98, blush: 0.30 },
-  sleepy:    { openL: 0.44, openR: 0.44, happy: 0.0, star: 0.0, mouth: 'sleepy',    browLift: -0.28, browTiltL:  0.14, browTiltR: -0.14, pupil: 0.94, blush: 0.15 },
+  relaxed:   { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'smile',     browLift:  0.00, browTiltL:  0.00, browTiltR:  0.00, pupil: 1.00, blush: 0.00 },
+  happy:     { openL: 0.00, openR: 0.00, happy: 1.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'happy',     browLift:  0.45, browTiltL:  0.06, browTiltR: -0.06, pupil: 1.05, blush: 0.40 },
+  wink_l:    { openL: 1.00, openR: 0.00, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'smile',     browLift:  0.15, browTiltL:  0.04, browTiltR: -0.04, pupil: 1.04, blush: 0.25 },
+  wink_r:    { openL: 0.00, openR: 1.00, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'smile',     browLift:  0.15, browTiltL:  0.04, browTiltR: -0.04, pupil: 1.04, blush: 0.25 },
+  starry:    { openL: 1.00, openR: 1.00, happy: 0.0, star: 1.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'happy',     browLift:  0.55, browTiltL:  0.08, browTiltR: -0.08, pupil: 1.14, blush: 0.55 },
+  hearts:    { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 1.0, teary: 0.0, sweat: 0.0, mouth: 'happy',     browLift:  0.48, browTiltL:  0.08, browTiltR: -0.08, pupil: 1.12, blush: 0.85 },
+  surprised: { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.8, mouth: 'surprised', browLift:  0.85, browTiltL:  0.14, browTiltR: -0.14, pupil: 0.84, blush: 0.35 },
+  panic:     { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, squint: 1.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 1.0, mouth: 'pout',      browLift:  0.22, browTiltL:  0.22, browTiltR: -0.22, pupil: 1.00, blush: 0.85 },
+  teary:     { openL: 0.92, openR: 0.92, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 1.0, sweat: 0.0, mouth: 'pout',      browLift:  0.35, browTiltL:  0.24, browTiltR: -0.24, pupil: 1.08, blush: 0.72 },
+  dizzy:     { openL: 1.00, openR: 1.00, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 1.0, hearts: 0.0, teary: 0.0, sweat: 0.9, mouth: 'surprised', browLift:  0.30, browTiltL:  0.18, browTiltR: -0.18, pupil: 1.00, blush: 0.70 },
+  pouty:     { openL: 0.78, openR: 0.78, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'pout',      browLift: -0.35, browTiltL: -0.22, browTiltR:  0.22, pupil: 0.96, blush: 0.65 },
+  shy:       { openL: 0.84, openR: 0.84, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'smile',     browLift:  0.22, browTiltL:  0.18, browTiltR: -0.18, pupil: 1.06, blush: 1.00 },
+  smug:      { openL: 0.72, openR: 0.72, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'cat',       browLift:  0.10, browTiltL: -0.10, browTiltR:  0.18, pupil: 0.98, blush: 0.30 },
+  sleepy:    { openL: 0.44, openR: 0.44, happy: 0.0, star: 0.0, squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0, mouth: 'sleepy',    browLift: -0.28, browTiltL:  0.14, browTiltR: -0.14, pupil: 0.94, blush: 0.15 },
 };
 
 let targetExpr = 'relaxed';
@@ -1191,6 +1274,7 @@ let revertTimer = 0;
 // Smooth expression channels (no harsh frame snapping!)
 const exprState = {
   openL: 1.0, openR: 1.0, happy: 0.0, star: 0.0,
+  squint: 0.0, dizzy: 0.0, hearts: 0.0, teary: 0.0, sweat: 0.0,
   browLift: 0.0, browTiltL: 0.0, browTiltR: 0.0, pupil: 1.0,
 };
 
@@ -1270,8 +1354,12 @@ const posXSpring = new Spring1D(75, 9.0);
 const posYSpring = new Spring1D(110, 9.5);
 
 function triggerHeadpat() {
-  setExpression('happy', 2.2);
-  blushTarget = 0.85;
+  bodyPull.patCombo += 1;
+  bodyPull.patResetTimer = 3.2;
+  const loveMode = bodyPull.patCombo >= 3;
+  setExpression(loveMode ? 'hearts' : 'happy', 2.4);
+  blushTarget = loveMode ? 0.95 : 0.85;
+  playground.showEmote(loveMode ? 'Love!! ♥' : 'Hehe~ ♪', 1.4);
   headSquishSpring.impulse(2.5 * bounceScale);
   squishSpring.impulse(1.25 * bounceScale);
   ahogeSpring.impulse(6.0 * bounceScale);
@@ -1280,12 +1368,13 @@ function triggerHeadpat() {
   tailL1.impulse(-0.34 * bounceScale);
   tailR1.impulse(0.34 * bounceScale);
   headTiltSpring.impulse((Math.random() < 0.5 ? 1 : -1) * 0.36);
-  burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.68);
+  burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.55 * chibiScale);
 }
 
 // ---------------------------------------------------------------------------
-// 3b. INTERACTIVE ENVIRONMENT, DRAGGABLE BOXES / TEXT & 2D HITBOX PHYSICS
+// 3b. INTERACTIVE ENVIRONMENT + PER-PART BODY HITBOX & PULL PHYSICS!
 // ---------------------------------------------------------------------------
+const bodyPull = new YulyaBodyPull();
 let playgroundWanted = true;
 const playground = new YulyaPlayground({
   worldLayer,
@@ -1357,6 +1446,7 @@ let grabOffset = { x: 0, y: 0 };
 let dragWorldX = 0;
 let dragWorldFootY = -1.2;
 let boxDown = null;
+let pullPendingZone = null;
 let prevRootX = 0, prevRootY = 0;
 
 window.addEventListener('pointermove', (e) => {
@@ -1372,6 +1462,30 @@ window.addEventListener('pointermove', (e) => {
     }
     if (boxDown.dragged) {
       playground.moveDragBox(e.clientX, e.clientY);
+    }
+    return;
+  }
+
+  // Active direct per-part pull (Cheek Pinch, Arm Pull, Leg Tug, Twin-Tail Tug, Ahoge Stretch!)
+  if (pullPendingZone || bodyPull.activePart) {
+    raycaster.setFromCamera(mouseRaw, camera);
+    if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+      if (pullPendingZone && !bodyPull.activePart) {
+        const moved = Math.hypot(e.clientX - downScreen.x, e.clientY - downScreen.y);
+        if (moved > 5) {
+          const { meta, emote } = bodyPull.startPull(pullPendingZone, intersectPt.x, intersectPt.y);
+          pullPendingZone = null;
+          canvas.classList.add('picking');
+          if (meta) {
+            setExpression(meta.expr, 0);
+            blushTarget = Math.max(blushTarget, 0.78);
+          }
+          if (emote) playground.showEmote(emote, 2.6);
+        }
+      }
+      if (bodyPull.activePart) {
+        bodyPull.movePull(intersectPt.x, intersectPt.y);
+      }
     }
     return;
   }
@@ -1399,7 +1513,17 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // Hover highlight for interactive stage boxes
+  // Hover detection: prioritize pullable body-part hitboxes, then interactive stage boxes!
+  raycaster.setFromCamera(mouseRaw, camera);
+  if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+    const bz = hipsBone.visible ? bodyPull.hitTest(intersectPt.x, intersectPt.y) : null;
+    bodyPull.hoveredPart = bz ? bz.id : null;
+    if (bz) {
+      playground.setHoveredBox(null);
+      canvas.classList.remove('box-hover');
+      return;
+    }
+  }
   if (playground.enabled && camState.preset === 'playground') {
     const hit = playground.hitTestBox(e.clientX, e.clientY);
     playground.setHoveredBox(hit ? hit.box : null);
@@ -1414,6 +1538,18 @@ canvas.addEventListener('pointerdown', (e) => {
   if (playground.editingBox) playground.finishEditBox();
   const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
+
+  // 1. Check precise pullable body-part hitboxes FIRST (Cheeks, Arms, Legs, Twin-Tails, Ahoge!)
+  if (hipsBone.visible && raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
+    const bz = bodyPull.hitTest(intersectPt.x, intersectPt.y);
+    if (bz && bz.kind === 'pull') {
+      pullPendingZone = bz;
+      downScreen = { x: e.clientX, y: e.clientY };
+      return;
+    }
+  }
+
+  // 2. Fallback to whole-character Pick-Up / Headpat / Click
   const hits = raycaster.intersectObjects(hitTargets);
   if (hits.length > 0) {
     pointerDown = true;
@@ -1428,7 +1564,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Not clicking Yulya -> check interactive environment boxes or floor click-to-move!
+  // 3. Not clicking Yulya -> check interactive environment boxes or floor click-to-move!
   if (playground.enabled && camState.preset === 'playground') {
     const boxHit = playground.hitTestBox(e.clientX, e.clientY);
     if (boxHit) {
@@ -1439,7 +1575,6 @@ canvas.addEventListener('pointerdown', (e) => {
       }
       return;
     }
-    // Clicked open stage -> send Yulya walking/jumping toward click point!
     const wp = playground.screenToWorld(e.clientX, e.clientY, camState);
     playground.commandGoToWorldPoint(wp.x, wp.y);
   }
@@ -1465,6 +1600,51 @@ window.addEventListener('pointerup', (e) => {
       playground.commandGoToBox(bd.box);
     }
     return;
+  }
+
+  // Released a pulled body part (or tapped a pullable part!)
+  if (bodyPull.activePart || pullPendingZone) {
+    const wasPulled = bodyPull.endPull();
+    const tappedZone = pullPendingZone;
+    pullPendingZone = null;
+    canvas.classList.remove('picking');
+
+    if (wasPulled) {
+      squishSpring.impulse(1.3 * bounceScale);
+      headSquishSpring.impulse(1.4 * bounceScale);
+      ahogeSpring.impulse(5.0 * bounceScale);
+      if (wasPulled === 'ahoge') {
+        burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65 * chibiScale);
+      }
+      setExpression(wasPulled.startsWith('cheek') ? 'pouty' : 'shy', 1.6);
+      playground.showEmote(wasPulled === 'ahoge' ? 'Twang~! ★' : 'Hmph! 😤', 1.2);
+      return;
+    }
+    if (tappedZone) {
+      // Quick tap on cheek / arm / leg / tail / ahoge -> cute instant micro-reaction!
+      if (tappedZone.id.startsWith('cheek')) {
+        setExpression(tappedZone.id === 'cheek_l' ? 'wink_r' : 'wink_l', 1.6);
+        bodyPull.springs[tappedZone.id].impulse(tappedZone.id === 'cheek_l' ? -4.5 : 4.5, 0.8);
+        playground.showEmote('Boop! ♪', 1.1);
+      } else if (tappedZone.id === 'ahoge') {
+        ahogeSpring.impulse(8.0 * bounceScale);
+        setExpression('starry', 1.5);
+        playground.showEmote('Boing! ★', 1.2);
+        burstSparkles(tappedZone.x, tappedZone.y);
+      } else if (tappedZone.id.startsWith('tail')) {
+        tailL1.impulse(-0.55 * bounceScale);
+        tailR1.impulse(0.55 * bounceScale);
+        setExpression('surprised', 1.2);
+        playground.showEmote('Hey! ♪', 1.0);
+      } else if (tappedZone.id.startsWith('leg')) {
+        if (playground.enabled && camState.preset === 'playground') playground.triggerJump(4.55);
+        setExpression('happy', 1.2);
+      } else {
+        setMode('wave');
+        setTimeout(() => { if (activeMode === 'wave') setMode('idle'); }, 2200);
+      }
+      return;
+    }
   }
 
   if (!pointerDown) return;
@@ -1718,12 +1898,14 @@ window.__chibiDebug = {
     camera.lookAt(camState.x, camState.y, 0);
   },
   playground,
+  bodyPull,
   getRigState: () => ({
     gpuRenderer,
     fps: Math.round(smoothedFps),
     mode: activeMode,
     expr: targetExpr,
     pickedUp,
+    pullPart: bodyPull.activePart,
     pgState: playground.state,
     pgOnPlatform: playground.onPlatform ? playground.onPlatform.id : null,
     pgBoxCount: playground.boxes.length,
@@ -1802,9 +1984,21 @@ function animate() {
         dragWorldFootY,
         activeMode,
         chibiScale,
-        frozen: debugTimeOverride !== null,
+        frozen: debugTimeOverride !== null || !!bodyPull.activePart,
       })
     : null;
+
+  // Step elastic per-part pull springs (Cheeks, Arms, Legs, Twin-Tails, Ahoge!)
+  bodyPull.step(dt, chibiScale, debugTimeOverride !== null);
+
+  // Detect fast shaking while holding torso -> trigger adorable dizzy `@ @` eyes!
+  if (pickedUp && Math.hypot(rvx, rvy) > 6.5) {
+    bodyPull.shakeEnergy += dt * 4.5;
+    if (bodyPull.shakeEnergy > 1.0 && targetExpr !== 'dizzy') {
+      setExpression('dizzy', 2.4);
+      playground.showEmote('Woooah @_@', 1.8);
+    }
+  }
 
   const rx = pgState ? pgState.x : posXSpring.step(dt);
   const ry = pgState ? pgState.footY : Math.max(0, posYSpring.step(dt));
@@ -2147,6 +2341,86 @@ function animate() {
     modeTilt = Math.sin(t * 1.2) * 0.025;
   }
 
+  // Direct Interactive Per-Part Pull Overrides (Cheek Pinch, Arm Pull, Leg Tug, Twin-Tail & Ahoge Stretch!)
+  const pArmL = bodyPull.springs.arm_l;
+  const pArmR = bodyPull.springs.arm_r;
+  const pLegL = bodyPull.springs.leg_l;
+  const pLegR = bodyPull.springs.leg_r;
+  const pCheekL = bodyPull.springs.cheek_l;
+  const pCheekR = bodyPull.springs.cheek_r;
+  const pTailL = bodyPull.springs.tail_l;
+  const pTailR = bodyPull.springs.tail_r;
+  const pAhoge = bodyPull.springs.ahoge;
+
+  const armLPullMag = Math.hypot(pArmL.x, pArmL.y);
+  const armRPullMag = Math.hypot(pArmR.x, pArmR.y);
+  const legLPullMag = Math.hypot(pLegL.x, pLegL.y);
+  const legRPullMag = Math.hypot(pLegR.x, pLegR.y);
+
+  // If pulling either LEG -> flare BOTH arms wide out for adorable balance + lean!
+  if (legLPullMag > 0.04 || legRPullMag > 0.04) {
+    const bAmt = Math.min(1.0, Math.max(legLPullMag, legRPullMag) * 1.8);
+    useWaveArmL = false;
+    useWaveArmR = false;
+    armLBaseRot = THREE.MathUtils.lerp(armLBaseRot, -0.92, bAmt);
+    armRBaseRot = THREE.MathUtils.lerp(armRBaseRot,  0.92, bAmt);
+    elbowLTarget = 0.08;
+    elbowRTarget = 0.08;
+    modeTilt += (legLPullMag > legRPullMag ? -0.14 : 0.14) * bAmt;
+    modeBodyX += (legLPullMag > legRPullMag ? 0.28 : -0.28) * bAmt;
+  }
+
+  // If pulling LEFT or RIGHT ARM -> aim sleeve directly toward pull vector + elastic rubber stretch + lean!
+  let armLStretch = 1.0, armRStretch = 1.0;
+  if (armLPullMag > 0.03) {
+    useWaveArmL = false;
+    const tgtAng = Math.atan2(pArmL.y - 0.36, pArmL.x - 0.24) - Math.atan2(-0.83, -0.55);
+    let diff = tgtAng;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    armLBaseRot = THREE.MathUtils.clamp(diff, -2.05, 0.75);
+    armLStretch = 1.0 + Math.min(0.34, armLPullMag * 0.36);
+    elbowLTarget = 0.04;
+    modeBodyX += pArmL.x * 0.55;
+    modeTilt -= pArmL.x * 0.12;
+  }
+  if (armRPullMag > 0.03) {
+    useWaveArmR = false;
+    const tgtAng = Math.atan2(pArmR.y - 0.36, pArmR.x + 0.24) - Math.atan2(-0.83, 0.55);
+    let diff = tgtAng;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    armRBaseRot = THREE.MathUtils.clamp(diff, -0.75, 2.05);
+    armRStretch = 1.0 + Math.min(0.34, armRPullMag * 0.36);
+    elbowRTarget = 0.04;
+    modeBodyX += pArmR.x * 0.55;
+    modeTilt -= pArmR.x * 0.12;
+  }
+
+  // If pulling LEFT or RIGHT LEG -> aim chunky boot toward pull vector + elastic stretch!
+  if (legLPullMag > 0.03) {
+    forceUngrounded = true;
+    legLMode = 'stand';
+    const tgtAng = Math.atan2(pLegL.y - 0.42, pLegL.x - 0.06) - (-Math.PI * 0.5);
+    let diff = tgtAng;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    legLRot = THREE.MathUtils.clamp(diff, -1.25, 0.45);
+    legLScaleY = 1.0 + Math.min(0.28, legLPullMag * 0.30);
+    legLLift = Math.max(0, pLegL.y * 0.08);
+  }
+  if (legRPullMag > 0.03) {
+    forceUngrounded = true;
+    legRMode = 'stand';
+    const tgtAng = Math.atan2(pLegR.y - 0.42, pLegR.x + 0.06) - (-Math.PI * 0.5);
+    let diff = tgtAng;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    legRRot = THREE.MathUtils.clamp(diff, -0.45, 1.25);
+    legRScaleY = 1.0 + Math.min(0.28, legRPullMag * 0.30);
+    legRLift = Math.max(0, pLegR.y * 0.08);
+  }
+
   // Root placement & studio shadow scaling (synced to Playground platform surfaces when active!)
   if (pgState) {
     chibiRoot.position.set(pgState.x, pgState.footY + (0.84 + hopY + sitDropY) * chibiScale, 0);
@@ -2323,11 +2597,13 @@ function animate() {
   meshArmR.visible = !useWaveArmR;
   waveArmR.grp.visible = useWaveArmR;
 
-  // Arms follow body lean with natural weight + delayed pendulum inertia + smooth wrist waves!
+  // Arms follow body lean with natural weight + delayed pendulum inertia + elastic pull stretch!
   const armLTarget = armLBaseRot + bodyX * 0.13 + armLSway * 0.35;
   const armRTarget = armRBaseRot + bodyX * 0.13 + armRSway * 0.35;
   armLBone.rotation.z += (armLTarget - armLBone.rotation.z) * jLerp;
   armRBone.rotation.z += (armRTarget - armRBone.rotation.z) * jLerp;
+  armLBone.scale.set(1.0 + (armLStretch - 1.0) * 0.35, armLStretch, 1.0);
+  armRBone.scale.set(1.0 + (armRStretch - 1.0) * 0.35, armRStretch, 1.0);
   waveArmL.handBone.rotation.z += (waveHandLRot - waveArmL.handBone.rotation.z) * jLerp;
   waveArmR.handBone.rotation.z += (waveHandRRot - waveArmR.handBone.rotation.z) * jLerp;
   matArmL.uniforms.uElbowBend.value += (elbowLTarget - matArmL.uniforms.uElbowBend.value) * jLerp;
@@ -2349,11 +2625,15 @@ function animate() {
   headBone.rotation.z = headZ;
   headBone.scale.set(1.0 + hSq * 0.11, 1.0 - hSq * 0.10, 1.0);
 
-  // 6. Bare Face Base + Standalone Front Bangs Warp Uniforms
+  // 6. Bare Face Base + Standalone Front Bangs Warp Uniforms + Elastic Cheek Pinch!
   headWarpUniforms.uAngleX.value = angleX;
   headWarpUniforms.uAngleY.value = angleY;
   headWarpUniforms.uBangsSway.value = bangsSway;
   headWarpUniforms.uTime.value = t;
+  headWarpUniforms.uCheekPullL.value.set(pCheekL.x, pCheekL.y);
+  headWarpUniforms.uCheekPullR.value.set(pCheekR.x, pCheekR.y);
+  // Subtle head lean toward pulled cheek or twin-tail!
+  headBone.rotation.z += (pCheekL.x + pCheekR.x) * -0.10 + (pTailL.x + pTailR.x) * -0.14;
   const effBlushTarget = extraBlushEnabled ? Math.max(blushTarget, 0.85) : blushTarget;
   headWarpUniforms.uBlush.value += (effBlushTarget - headWarpUniforms.uBlush.value) * Math.min(1, dt * 5.5);
 
@@ -2369,13 +2649,19 @@ function animate() {
   eyeLGroup.scale.set(eyeLScaleX, 1.0, 1.0);
   eyeRGroup.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  // Smooth all 10 Expression channels (Eyes, Starry overlay, Brows height + tilt, Pupil scale, 6 Mouths!)
+  // Smooth all 14 Expression channels (Eyes, Starry, Panic `><`, Dizzy `@@`, Hearts, Teary, Sweatdrop, Brows, 6 Mouths!)
   const cfg = EXPR_CFG[targetExpr];
   const eLerp = debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 15.0);
   exprState.openL += (cfg.openL - exprState.openL) * eLerp;
   exprState.openR += (cfg.openR - exprState.openR) * eLerp;
   exprState.happy += (cfg.happy - exprState.happy) * eLerp;
   exprState.star += (cfg.star - exprState.star) * eLerp;
+  exprState.squint += (cfg.squint - exprState.squint) * eLerp;
+  exprState.dizzy += (cfg.dizzy - exprState.dizzy) * eLerp;
+  exprState.hearts += (cfg.hearts - exprState.hearts) * eLerp;
+  exprState.teary += (cfg.teary - exprState.teary) * eLerp;
+  const sweatGoal = Math.max(cfg.sweat, bodyPull.activePart && (bodyPull.activePart.startsWith('cheek') || bodyPull.activePart.startsWith('arm')) ? 1.0 : 0.0);
+  exprState.sweat += (sweatGoal - exprState.sweat) * eLerp;
   exprState.browLift += (cfg.browLift - exprState.browLift) * eLerp;
   exprState.browTiltL += (cfg.browTiltL - exprState.browTiltL) * eLerp;
   exprState.browTiltR += (cfg.browTiltR - exprState.browTiltR) * eLerp;
@@ -2444,27 +2730,68 @@ function animate() {
   matEyeL.uniforms.uStarMix.value = exprState.star;
   matEyeR.uniforms.uStarMix.value = exprState.star;
 
-  // 8. Crown Ahoge & 2-Stage Cascaded Twin-Tails!
-  ahogeBone.position.set(-2 * PX + angleX * 0.016, 230 * PX + angleY * 0.010, 0);
-  ahogeBone.rotation.z = ah * 0.30 + Math.sin(t * 3.1) * 0.05;
+  // Clean crossfade between normal 5-layer eyes & comic Panic (`><`) / Dizzy (`@@`) eyes + Hearts / Teardrops / Sweatdrop!
+  const comicEyeMix = Math.min(1.0, exprState.squint + exprState.dizzy);
+  matEyeL.uniforms.uOpacity.value = Math.max(0.0, 1.0 - comicEyeMix);
+  matEyeR.uniforms.uOpacity.value = Math.max(0.0, 1.0 - comicEyeMix);
+  matSquintL.uniforms.uOpacity.value = exprState.squint;
+  matSquintR.uniforms.uOpacity.value = exprState.squint;
+  matDizzyL.uniforms.uOpacity.value = exprState.dizzy;
+  matDizzyR.uniforms.uOpacity.value = exprState.dizzy;
+  meshDizzyL.rotation.z =  t * 4.5;
+  meshDizzyR.rotation.z = -t * 4.5;
 
-  // Twin-tail roots shift in opposite X parallax & foreshorten subtly on far side during 2.5D turns!
+  const openEyesAlpha = Math.max(0.0, 1.0 - comicEyeMix) * Math.min(1.0, matEyeL.uniforms.uOpenness.value * 2.0);
+  matHeartL.uniforms.uOpacity.value = exprState.hearts * openEyesAlpha;
+  matHeartR.uniforms.uOpacity.value = exprState.hearts * openEyesAlpha;
+  const hPulse = 1.0 + Math.sin(t * 7.5) * 0.08;
+  meshHeartL.scale.set(hPulse, hPulse, 1);
+  meshHeartR.scale.set(hPulse, hPulse, 1);
+  meshHeartL.position.set(0.014 + gx * 0.022, -0.006 + gy * 0.016, 0);
+  meshHeartR.position.set(-0.014 + gx * 0.022, -0.006 + gy * 0.016, 0);
+
+  matTearL.uniforms.uOpacity.value = exprState.teary * (1.0 - comicEyeMix);
+  matTearR.uniforms.uOpacity.value = exprState.teary * (1.0 - comicEyeMix);
+  const tearShiver = Math.sin(t * 14.0) * 0.003;
+  meshTearL.position.set(-0.018, -0.044 + tearShiver, 0);
+  meshTearR.position.set( 0.018, -0.044 - tearShiver, 0);
+
+  matSweatdrop.uniforms.uOpacity.value = exprState.sweat;
+  sweatdropMesh.position.set(0.245 + angleX * 0.025, 0.445 + angleY * 0.015 - (t * 0.035 % 0.028), 0);
+
+  // 8. Crown Ahoge & 2-Stage Cascaded Twin-Tails (including direct elastic Pull / Tug physics!)
+  const ahPullMag = Math.hypot(pAhoge.x, pAhoge.y);
+  ahogeBone.position.set(-2 * PX + angleX * 0.016, 230 * PX + angleY * 0.010, 0);
+  ahogeBone.rotation.z = ah * 0.30 + Math.sin(t * 3.1) * 0.05 - pAhoge.x * 0.85;
+  ahogeBone.scale.set(1.0 - Math.min(0.15, ahPullMag * 0.16), 1.0 + Math.min(0.58, ahPullMag * 0.65), 1.0);
+
+  // Twin-tail roots shift in opposite X parallax & stretch/swing directly toward pulled cursor!
+  const tailLPullMag = Math.hypot(pTailL.x, pTailL.y);
+  const tailRPullMag = Math.hypot(pTailR.x, pTailR.y);
   tailLBone.position.set(-102 * PX - angleX * 0.020, 194 * PX - angleY * 0.010, 0);
   tailRBone.position.set(102 * PX - angleX * 0.020, 194 * PX - angleY * 0.010, 0);
-  tailLBone.scale.set(1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14, 1.0, 1.0);
-  tailRBone.scale.set(1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14, 1.0, 1.0);
-  tailLBone.rotation.z = -headZ * 0.28 + tL1 * 0.26;
-  tailRBone.rotation.z = -headZ * 0.28 + tR1 * 0.26;
+  tailLBone.scale.set(
+    1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14,
+    1.0 + Math.min(0.24, tailLPullMag * 0.24),
+    1.0
+  );
+  tailRBone.scale.set(
+    1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14,
+    1.0 + Math.min(0.24, tailRPullMag * 0.24),
+    1.0
+  );
+  tailLBone.rotation.z = -headZ * 0.28 + tL1 * 0.26 + pTailL.x * 0.72;
+  tailRBone.rotation.z = -headZ * 0.28 + tR1 * 0.26 + pTailR.x * 0.72;
 
   matTailL.uniforms.uTime.value = t;
-  matTailL.uniforms.uSway1.value = tL1;
-  matTailL.uniforms.uSway2.value = tL2;
+  matTailL.uniforms.uSway1.value = tL1 + pTailL.x * 0.95;
+  matTailL.uniforms.uSway2.value = tL2 + pTailL.x * 1.35;
   matTailL.uniforms.uAngleX.value = angleX;
   matTailL.uniforms.uAngleY.value = angleY;
 
   matTailR.uniforms.uTime.value = t;
-  matTailR.uniforms.uSway1.value = tR1;
-  matTailR.uniforms.uSway2.value = tR2;
+  matTailR.uniforms.uSway1.value = tR1 + pTailR.x * 0.95;
+  matTailR.uniforms.uSway2.value = tR2 + pTailR.x * 1.35;
   matTailR.uniforms.uAngleX.value = angleX;
   matTailR.uniforms.uAngleY.value = angleY;
 
@@ -2485,6 +2812,19 @@ function animate() {
   spAttr.needsUpdate = true;
 
   renderer.render(scene, camera);
+
+  // Sync live body-part hitboxes from final world matrices + render hitbox overlay / rubber-band pull tether!
+  scene.updateMatrixWorld(true);
+  bodyPull.updateZones({ ahogeBone, headBone, armLBone, armRBone, legLBone, legRBone, tailLBone, tailRBone, torsoBone }, chibiScale);
+  if (!pgState) {
+    playground.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  }
+  if (playground.showHitboxes || bodyPull.activePart) {
+    if (pgState && !playground.showHitboxes) {
+      playground.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+    bodyPull.drawOverlay(playground.hctx, (wx, wy) => playground.worldToScreen(wx, wy, camState), playground.showHitboxes);
+  }
 
   if (frameCount === 2 || frameCount % 25 === 0) {
     gpuStatsEl.textContent = `${Math.round(smoothedFps)} FPS | Live2D Full-Body Rig | ${gpuShort}`;
