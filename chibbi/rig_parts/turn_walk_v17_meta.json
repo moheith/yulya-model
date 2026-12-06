@@ -1,0 +1,42 @@
+{
+  "turn_f45_r": {
+    "w": 794,
+    "h": 995,
+    "aspect": 0.798,
+    "pivU": 0.5397
+  },
+  "turn_b135_r": {
+    "w": 773,
+    "h": 995,
+    "aspect": 0.7769,
+    "pivU": 0.5285
+  },
+  "part_leg_walk_contact.png": {
+    "w": 304,
+    "h": 700,
+    "aspect": 0.4343,
+    "pivU": 0.3454,
+    "pivV": 0.1113
+  },
+  "part_leg_walk_passing.png": {
+    "w": 365,
+    "h": 670,
+    "aspect": 0.5448,
+    "pivU": 0.3726,
+    "pivV": 0.1118
+  },
+  "part_leg_walk_push.png": {
+    "w": 307,
+    "h": 700,
+    "aspect": 0.4386,
+    "pivU": 0.3909,
+    "pivV": 0.1113
+  },
+  "part_arm_walk.png": {
+    "w": 330,
+    "h": 540,
+    "aspect": 0.6111,
+    "pivU": 0.2727,
+    "pivV": 0.1146
+  }
+}

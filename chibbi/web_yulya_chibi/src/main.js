@@ -152,29 +152,34 @@ const hipsBone = new THREE.Group();
 hipsBone.position.set(0, HIPS_BASE_Y, 0);
 groundPivot.add(hipsBone);
 
-// Legs (canonical standing warp legs + 3/4 walk stride/lift + dedicated chunky front-view sitting legs)
+// Legs (canonical standing warp legs + Google Flow 2K 4-phase walk legs + dedicated chunky sitting legs)
 const legW = 76 * PX;
 const legH = legW * (545 / 276);
 const LEG_L_BASE = { x: -42 * PX, y: -24 * PX };
 const LEG_R_BASE = { x:  42 * PX, y: -24 * PX };
-const walkLiftH = legH * 0.96, walkLiftW = walkLiftH * (387 / 646);
-const walkStepH = legH * 1.03, walkStepW = walkStepH * (365 / 712);
-const sitLegH   = legH * 0.95, sitLegW   = sitLegH   * (248 / 616);
+const walkContactH = legH * 1.01, walkContactW = walkContactH * 0.4343;
+const walkPassingH = legH * 0.96, walkPassingW = walkPassingH * 0.5448;
+const walkPushH    = legH * 1.01, walkPushW    = walkPushH    * 0.4386;
+const sitLegH      = legH * 0.95, sitLegW      = sitLegH      * (248 / 616);
 
 function buildLegAttachments(side) {
-  const stepMesh = new THREE.Mesh(makePivotedGeo(walkStepW, walkStepH, 0.33, 0.14), makeSpriteMat('/rig_parts/part_leg_walk_step_r.png'));
-  stepMesh.renderOrder = 2;
-  stepMesh.visible = false;
+  const contactMesh = new THREE.Mesh(makePivotedGeo(walkContactW, walkContactH, 0.3454, 0.1113), makeSpriteMat('/rig_parts/part_leg_walk_contact.png'));
+  contactMesh.renderOrder = 2;
+  contactMesh.visible = false;
 
-  const liftMesh = new THREE.Mesh(makePivotedGeo(walkLiftW, walkLiftH, 0.31, 0.14), makeSpriteMat('/rig_parts/part_leg_walk_lift_r.png'));
-  liftMesh.renderOrder = 2;
-  liftMesh.visible = false;
+  const passingMesh = new THREE.Mesh(makePivotedGeo(walkPassingW, walkPassingH, 0.3726, 0.1118), makeSpriteMat('/rig_parts/part_leg_walk_passing.png'));
+  passingMesh.renderOrder = 2;
+  passingMesh.visible = false;
+
+  const pushMesh = new THREE.Mesh(makePivotedGeo(walkPushW, walkPushH, 0.3909, 0.1113), makeSpriteMat('/rig_parts/part_leg_walk_push.png'));
+  pushMesh.renderOrder = 2;
+  pushMesh.visible = false;
 
   const sitMesh = new THREE.Mesh(makePivotedGeo(sitLegW, sitLegH, 0.50, 0.15), makeSpriteMat(`/rig_parts/part_leg_sit_${side}.png`));
   sitMesh.renderOrder = 2;
   sitMesh.visible = false;
 
-  return { stepMesh, liftMesh, sitMesh };
+  return { contactMesh, passingMesh, pushMesh, sitMesh };
 }
 
 const matLegL = makeLegWarpMat('/rig_parts/part_leg_l.png', -1, legH);
@@ -183,7 +188,7 @@ legLBone.position.set(LEG_L_BASE.x, LEG_L_BASE.y, 0);
 const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), matLegL);
 meshLegL.renderOrder = 2;
 const walkLegL = buildLegAttachments('l');
-legLBone.add(meshLegL, walkLegL.stepMesh, walkLegL.liftMesh, walkLegL.sitMesh);
+legLBone.add(meshLegL, walkLegL.contactMesh, walkLegL.passingMesh, walkLegL.pushMesh, walkLegL.sitMesh);
 hipsBone.add(legLBone);
 
 const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
@@ -192,7 +197,7 @@ legRBone.position.set(LEG_R_BASE.x, LEG_R_BASE.y, 0);
 const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), matLegR);
 meshLegR.renderOrder = 2;
 const walkLegR = buildLegAttachments('r');
-legRBone.add(meshLegR, walkLegR.stepMesh, walkLegR.liftMesh, walkLegR.sitMesh);
+legRBone.add(meshLegR, walkLegR.contactMesh, walkLegR.passingMesh, walkLegR.pushMesh, walkLegR.sitMesh);
 hipsBone.add(legRBone);
 
 // Torso + connected neck/collarbone bridge + front collar
@@ -250,8 +255,12 @@ const armLBone = new THREE.Group();
 armLBone.position.set(ARM_L_BASE.x, ARM_L_BASE.y, 0);
 const meshArmL = new THREE.Mesh(makePivotedGeo(armW, armH, 0.82, 0.18, 20, 20), matArmL);
 meshArmL.renderOrder = 3;
+const walkArmH = armH * 1.06, walkArmW = walkArmH * 0.6111;
+const walkArmL = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.1146), makeSpriteMat('/rig_parts/part_arm_walk.png'));
+walkArmL.renderOrder = 3;
+walkArmL.visible = false;
 const waveArmL = buildWaveArmAttachment(-1);
-armLBone.add(meshArmL, waveArmL.grp);
+armLBone.add(meshArmL, walkArmL, waveArmL.grp);
 torsoBone.add(armLBone);
 
 const matArmR = makeArmWarpMat('/rig_parts/part_arm_r.png', 1.0, armLen);
@@ -259,8 +268,11 @@ const armRBone = new THREE.Group();
 armRBone.position.set(ARM_R_BASE.x, ARM_R_BASE.y, 0);
 const meshArmR = new THREE.Mesh(makePivotedGeo(armW, armH, 0.18, 0.18, 20, 20), matArmR);
 meshArmR.renderOrder = 3;
+const walkArmR = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.1146), makeSpriteMat('/rig_parts/part_arm_walk.png'));
+walkArmR.renderOrder = 3;
+walkArmR.visible = false;
 const waveArmR = buildWaveArmAttachment(1);
-armRBone.add(meshArmR, waveArmR.grp);
+armRBone.add(meshArmR, walkArmR, waveArmR.grp);
 torsoBone.add(armRBone);
 
 // Head bone + bare face base + 5-layer eyes + comic overlays + brows + 6 mouths + front bangs + ahoge + twin-tails
@@ -439,9 +451,24 @@ meshTailR.renderOrder = 1;
 tailRBone.add(meshTailR);
 headBone.add(tailRBone);
 
-// 360° Living Turnaround Views (Side Right 90°, Side Left -90°, Back 180°)
+// 8-Angle 360° Living Turnaround Views (±45°, ±90°, ±135°, 180° — seamless cross-fade!)
 const TURN_H = 1.715;
 const TURN_FLOOR_Y = -0.038;
+
+const matTurnF45R = makeTurnViewWarpMat('/rig_parts/turn_f45_r.png', 0.0);
+const meshTurnF45R = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7980, TURN_H, 0.5397, 1.0, 28, 36), matTurnF45R);
+meshTurnF45R.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnF45R.renderOrder = 6;
+meshTurnF45R.visible = false;
+groundPivot.add(meshTurnF45R);
+
+const matTurnF45L = makeTurnViewWarpMat('/rig_parts/turn_f45_l.png', 0.0);
+const meshTurnF45L = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7980, TURN_H, 1.0 - 0.5397, 1.0, 28, 36), matTurnF45L);
+meshTurnF45L.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnF45L.renderOrder = 6;
+meshTurnF45L.visible = false;
+groundPivot.add(meshTurnF45L);
+
 const matTurnSideR = makeTurnViewWarpMat('/rig_parts/turn_side_r.png', 1.0);
 const meshTurnSideR = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 0.6432, 1.0, 28, 36), matTurnSideR);
 meshTurnSideR.position.set(0, TURN_FLOOR_Y, 0);
@@ -455,6 +482,20 @@ meshTurnSideL.position.set(0, TURN_FLOOR_Y, 0);
 meshTurnSideL.renderOrder = 6;
 meshTurnSideL.visible = false;
 groundPivot.add(meshTurnSideL);
+
+const matTurnB135R = makeTurnViewWarpMat('/rig_parts/turn_b135_r.png', 0.0);
+const meshTurnB135R = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7769, TURN_H, 0.5285, 1.0, 28, 36), matTurnB135R);
+meshTurnB135R.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnB135R.renderOrder = 6;
+meshTurnB135R.visible = false;
+groundPivot.add(meshTurnB135R);
+
+const matTurnB135L = makeTurnViewWarpMat('/rig_parts/turn_b135_l.png', 0.0);
+const meshTurnB135L = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7769, TURN_H, 1.0 - 0.5285, 1.0, 28, 36), matTurnB135L);
+meshTurnB135L.position.set(0, TURN_FLOOR_Y, 0);
+meshTurnB135L.renderOrder = 6;
+meshTurnB135L.visible = false;
+groundPivot.add(meshTurnB135L);
 
 const matTurnBack = makeTurnViewWarpMat('/rig_parts/turn_back.png', 0.0);
 const meshTurnBack = new THREE.Mesh(makePivotedGeo(TURN_H * 0.8657, TURN_H, 0.4996, 1.0, 28, 36), matTurnBack);
@@ -529,7 +570,7 @@ sprintBodyBone.add(sprintArmBBone, sprintLegBBone, sprintLegFBone, meshSprintBod
 
 const hitTargets = [
   meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR,
-  meshTurnSideR, meshTurnSideL, meshTurnBack,
+  meshTurnF45R, meshTurnF45L, meshTurnSideR, meshTurnSideL, meshTurnB135R, meshTurnB135L, meshTurnBack,
   meshSprintBody, meshSprintLegF, meshSprintArmF,
 ];
 
@@ -1163,6 +1204,26 @@ let nextBlinkAt = 2.6;
 let blinkProgress = -1;
 let currentBlink = 0;
 let sprintTurnSmooth = 0;
+let smoothTurnDeg = 0;
+let prevSmoothTurnDeg = 0;
+
+function wrapDeg(d) {
+  let a = d;
+  while (a > 180) a -= 360;
+  while (a < -180) a += 360;
+  return a;
+}
+
+function smoothstep01(edge0, edge1, x) {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** 4-phase anime walk leg selector (Contact Heel-Strike -> Toe Push-Off -> Knee Passing Lift). */
+function pickWalkLegPose(s, c) {
+  if (c > 0.24) return 'walk_passing';
+  return s >= 0 ? 'walk_contact' : 'walk_push';
+}
 
 // Integrated phase accumulators & smoothed transition channels (prevents all hard pose snaps!)
 let walkPhase = 0;
@@ -1299,6 +1360,7 @@ function animate() {
   let wristLTarget = Math.sin(t * 2.15 - 1.0) * 0.048;
   let wristRTarget = -Math.sin(t * 2.15 - 1.0) * 0.048;
   let useWaveArmL = false, useWaveArmR = false;
+  let useWalkArms = false, walkArmSign = 1;
   let waveHandLRot = 0.34, waveHandRRot = -0.34;
   let legLMode = 'stand', legRMode = 'stand';
   let legLOrder = 2, legROrder = 2;
@@ -1400,39 +1462,39 @@ function animate() {
     forceUngrounded = true;
     const f = pgState.facing;
     legFaceSign = f;
+    useWalkArms = true;
+    walkArmSign = f;
     const spdNorm = THREE.MathUtils.clamp(Math.abs(pgState.vx) / 1.32, 0.25, 1.5);
-    walkPhase += dt * (2.2 + spdNorm * 4.2);
+    walkPhase += dt * (2.2 + spdNorm * 4.4);
     const wPh = debugTimeOverride !== null ? t * 6.2 : walkPhase;
     const sL = Math.sin(wPh), cL = Math.cos(wPh);
     const sR = -sL, cR = -cL;
+    // Authentic anime double-bounce walk curve (lowest on contact cushion, highest on passing!)
     const bob = Math.abs(cL);
     const amp = Math.min(1.0, spdNorm);
-    hopY = bob * 0.042 * amp * bounceScale;
-    squishSpring.target = (0.06 - bob * 0.12 * amp) * bounceScale;
+    hopY = bob * 0.036 * amp * bounceScale;
+    squishSpring.target = (0.055 - bob * 0.10 * amp) * bounceScale;
 
-    legLMode = cL > 0.18 ? 'walk_lift' : 'walk_step';
-    legRMode = cR > 0.18 ? 'walk_lift' : 'walk_step';
-    legLRot = f * amp * (legLMode === 'walk_lift' ? 0.04 + sL * 0.26 : sL * 0.34);
-    legRRot = f * amp * (legRMode === 'walk_lift' ? 0.04 + sR * 0.26 : sR * 0.34);
-    legLLift = Math.max(0, cL) * 0.036 * amp;
-    legRLift = Math.max(0, cR) * 0.036 * amp;
-    legLStrideX =  20 * PX + f * sL * 0.030 * amp;
-    legRStrideX = -20 * PX + f * sR * 0.030 * amp;
-    legLScale = f > 0 ? 1.02 : 0.94;
-    legRScale = f > 0 ? 0.94 : 1.02;
+    legLMode = pickWalkLegPose(sL, cL);
+    legRMode = pickWalkLegPose(sR, cR);
+    legLRot = f * amp * (legLMode === 'walk_passing' ? 0.04 + sL * 0.20 : legLMode === 'walk_contact' ? sL * 0.24 : sL * 0.28);
+    legRRot = f * amp * (legRMode === 'walk_passing' ? 0.04 + sR * 0.20 : legRMode === 'walk_contact' ? sR * 0.24 : sR * 0.28);
+    legLLift = Math.max(0, cL) * 0.034 * amp;
+    legRLift = Math.max(0, cR) * 0.034 * amp;
+    legLStrideX =  18 * PX + f * sL * 0.030 * amp;
+    legRStrideX = -18 * PX + f * sR * 0.030 * amp;
+    // Subtle 2.5D forward-step scale depth (observed in Flow motion preview!)
+    legLScale = (f > 0 ? 1.02 : 0.94) + sL * 0.025 * amp;
+    legRScale = (f > 0 ? 0.94 : 1.02) + sR * 0.025 * amp;
     legLOrder = f > 0 ? 2 : 1;
     legROrder = f > 0 ? 1 : 2;
 
-    armLBaseRot = -0.10 - f * sL * 0.38 * amp;
-    armRBaseRot =  0.10 - f * sR * 0.34 * amp;
-    elbowLTarget = 0.24 + Math.max(0, -sL) * 0.28 * amp;
-    elbowRTarget = 0.24 + Math.max(0, -sR) * 0.28 * amp;
-    wristLTarget = -f * sL * 0.16 * amp;
-    wristRTarget = -f * sR * 0.16 * amp;
-    modeTurnYaw = f * (0.44 + sL * 0.07) * amp;
-    modeBodyX = f * (0.16 + sL * 0.10) * amp;
-    modeBodyZ = f * (0.11 + sL * 0.09) * amp;
-    modeTilt = -f * (0.038 + sL * 0.042) * amp;
+    armLBaseRot = -f * sL * 0.36 * amp;
+    armRBaseRot = -f * sR * 0.34 * amp;
+    modeTurnYaw = f * (0.40 + sL * 0.06) * amp;
+    modeBodyX = f * (0.14 + sL * 0.09) * amp;
+    modeBodyZ = f * (0.09 + sL * 0.07) * amp;
+    modeTilt = -f * (0.032 + sL * 0.034) * amp;
   } else if (activeMode === 'hop') {
     const ph = (t * 2.6) % 1.0;
     const air = Math.sin(ph * Math.PI);
@@ -1465,33 +1527,34 @@ function animate() {
     modeTilt = 0.09 + Math.sin(wPhase * 0.5 - 0.25) * 0.04;
   } else if (activeMode === 'walk') {
     forceUngrounded = true;
-    const wPh = t * 5.0;
+    useWalkArms = true;
+    walkArmSign = 1;
+    walkPhase += dt * 5.2;
+    const wPh = debugTimeOverride !== null ? t * 5.2 : walkPhase;
     const sL = Math.sin(wPh), cL = Math.cos(wPh);
     const sR = -sL, cR = -cL;
     const bob = Math.abs(cL);
-    hopY = bob * 0.048 * bounceScale;
-    squishSpring.target = (0.08 - bob * 0.14) * bounceScale;
-    legLMode = cL > 0.18 ? 'walk_lift' : 'walk_step';
-    legRMode = cR > 0.18 ? 'walk_lift' : 'walk_step';
-    legLRot = legLMode === 'walk_lift' ? 0.04 + sL * 0.28 : sL * 0.36;
-    legRRot = legRMode === 'walk_lift' ? 0.04 + sR * 0.28 : sR * 0.36;
-    legLLift = Math.max(0, cL) * 0.038;
-    legRLift = Math.max(0, cR) * 0.038;
-    legLStrideX =  24 * PX + sL * 0.034;
-    legRStrideX = -20 * PX + sR * 0.034;
-    legLScale = 1.02; legRScale = 0.94; legLOrder = 2; legROrder = 1;
-    armLBaseRot = -0.10 - sL * 0.42; armRBaseRot = 0.10 - sR * 0.38;
-    elbowLTarget = 0.26 + Math.max(0, -sL) * 0.34;
-    elbowRTarget = 0.26 + Math.max(0, -sR) * 0.34;
-    wristLTarget = -sL * 0.18; wristRTarget = -sR * 0.18;
-    modeTurnYaw = 0.56 + sL * 0.08;
-    modeBodyX = 0.20 + sL * 0.14;
-    modeBodyZ = 0.14 + sL * 0.12;
-    modeTilt = -0.05 - sL * 0.055;
+    hopY = bob * 0.040 * bounceScale;
+    squishSpring.target = (0.065 - bob * 0.11) * bounceScale;
+    legLMode = pickWalkLegPose(sL, cL);
+    legRMode = pickWalkLegPose(sR, cR);
+    legLRot = legLMode === 'walk_passing' ? 0.04 + sL * 0.22 : legLMode === 'walk_contact' ? sL * 0.26 : sL * 0.30;
+    legRRot = legRMode === 'walk_passing' ? 0.04 + sR * 0.22 : legRMode === 'walk_contact' ? sR * 0.26 : sR * 0.30;
+    legLLift = Math.max(0, cL) * 0.036;
+    legRLift = Math.max(0, cR) * 0.036;
+    legLStrideX =  20 * PX + sL * 0.032;
+    legRStrideX = -18 * PX + sR * 0.032;
+    legLScale = 1.02 + sL * 0.025; legRScale = 0.94 + sR * 0.025; legLOrder = 2; legROrder = 1;
+    armLBaseRot = -sL * 0.38; armRBaseRot = -sR * 0.36;
+    modeTurnYaw = 0.48 + sL * 0.07;
+    modeBodyX = 0.16 + sL * 0.10;
+    modeBodyZ = 0.11 + sL * 0.09;
+    modeTilt = -0.04 - sL * 0.040;
   } else if (activeMode === 'turn') {
-    const rawDeg = (t * 62.0) % 360.0;
+    const rawDeg = (t * 56.0) % 360.0;
     modeTurnDeg = rawDeg > 180.0 ? rawDeg - 360.0 : rawDeg;
-    squishSpring.target = Math.sin(t * 3.6) * 0.04 * bounceScale;
+    hopY = Math.abs(Math.sin(t * 2.8)) * 0.016 * bounceScale;
+    squishSpring.target = Math.sin(t * 3.4) * 0.035 * bounceScale;
     if (frameCount % 3 === 0) turnValEl.textContent = `${Math.round(modeTurnDeg)}°`;
   } else if (activeMode === 'dance') {
     forceUngrounded = true;
@@ -1628,36 +1691,59 @@ function animate() {
     shadowMesh.scale.set(shScale, shScale, 1);
   }
 
-  // Step body/hair springs & 360° viewpoint selection
+  // Step body/hair springs & smooth 8-angle 360° viewpoint cross-fading!
   const sq = squishSpring.step(dt);
   const hSq = headSquishSpring.step(dt);
 
-  let totalTurnDeg = manualTurnDeg + modeTurnDeg;
-  while (totalTurnDeg > 180) totalTurnDeg -= 360;
-  while (totalTurnDeg < -180) totalTurnDeg += 360;
-  const absDeg = Math.abs(totalTurnDeg);
+  const targetTurnDeg = wrapDeg(manualTurnDeg + modeTurnDeg);
+  const turnDelta = wrapDeg(targetTurnDeg - smoothTurnDeg);
+  prevSmoothTurnDeg = smoothTurnDeg;
+  if (debugTimeOverride !== null) {
+    smoothTurnDeg = targetTurnDeg;
+  } else {
+    smoothTurnDeg = wrapDeg(smoothTurnDeg + turnDelta * (1.0 - Math.exp(-13.5 * dt)));
+  }
+  const turnVelDeg = wrapDeg(smoothTurnDeg - prevSmoothTurnDeg) / Math.max(dt, 0.008);
+  const spinHairWhip = THREE.MathUtils.clamp(-turnVelDeg * 0.0028, -0.55, 0.55);
+  if (Math.abs(turnVelDeg) > 12) {
+    ahogeSpring.impulse(THREE.MathUtils.clamp(-turnVelDeg * 0.004, -0.6, 0.6) * bounceScale);
+  }
 
-  const showFront = absDeg < 56.0;
-  const showSideR = totalTurnDeg >= 56.0 && totalTurnDeg <= 130.0;
-  const showSideL = totalTurnDeg <= -56.0 && totalTurnDeg >= -130.0;
-  const showBack  = absDeg > 130.0;
-  const showSideSprint = !showFront && !showBack && pgState && pgState.state === 'WALK' && pgState.sprintBlend > 0.26 && manualTurnDeg === 0;
+  const absDeg = Math.abs(smoothTurnDeg);
+  const turnSign = smoothTurnDeg >= 0 ? 1 : -1;
+
+  const showFront = absDeg < 30.0;
+  const showSideSprint = !showFront && absDeg >= 52.0 && absDeg <= 130.0 && pgState && pgState.state === 'WALK' && pgState.sprintBlend > 0.26 && manualTurnDeg === 0;
 
   hipsBone.visible = showFront;
-  meshTurnSideR.visible = showSideR && !showSideSprint;
-  meshTurnSideL.visible = showSideL && !showSideSprint;
-  meshTurnBack.visible = showBack;
   sprintGroup.visible = showSideSprint;
 
-  const frontDegYaw = THREE.MathUtils.clamp(totalTurnDeg / 50.0, -1.05, 1.05);
+  // Hide all 7 turnaround meshes first, then light up active cross-fade pair smoothly!
+  const turnViews = [
+    { mesh: meshTurnF45R,  mat: matTurnF45R,  tag: 'f45_r',  center: 45,  sign:  1 },
+    { mesh: meshTurnF45L,  mat: matTurnF45L,  tag: 'f45_l',  center: 45,  sign: -1 },
+    { mesh: meshTurnSideR, mat: matTurnSideR, tag: 'side_r', center: 90,  sign:  1 },
+    { mesh: meshTurnSideL, mat: matTurnSideL, tag: 'side_l', center: 90,  sign: -1 },
+    { mesh: meshTurnB135R, mat: matTurnB135R, tag: 'b135_r', center: 135, sign:  1 },
+    { mesh: meshTurnB135L, mat: matTurnB135L, tag: 'b135_l', center: 135, sign: -1 },
+    { mesh: meshTurnBack,  mat: matTurnBack,  tag: 'back',   center: 180, sign:  0 },
+  ];
+  for (const tv of turnViews) {
+    tv.mesh.visible = false;
+    tv.mat.uniforms.uOpacity.value = 0.0;
+  }
+
+  const frontDegYaw = THREE.MathUtils.clamp(smoothTurnDeg / 30.0, -1.05, 1.05);
   const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + poseSmooth.modeTurnYaw, -1.05, 1.05);
+  let dominantTurnTag = 'back';
 
   if (showFront) {
-    const fFrac = Math.min(1.0, absDeg / 56.0);
-    hipsBone.scale.set(1.0 - fFrac * fFrac * 0.14, 1.0, 1.0);
+    const fFrac = Math.min(1.0, absDeg / 30.0);
+    hipsBone.scale.set(1.0 - fFrac * fFrac * 0.08, 1.0, 1.0);
   } else if (showSideSprint) {
     // High-energy articulated 90° anime sprint cycle with integrated speed-coupled stride phase!
     const f = pgState.facing >= 0 ? 1 : -1;
+    dominantTurnTag = f < 0 ? 'side_l' : 'side_r';
     sprintPhase += dt * (6.8 + Math.abs(pgState.vx) * 2.3);
     const spPh = debugTimeOverride !== null ? t * 11.8 : sprintPhase;
     const sCycle = Math.sin(spPh);
@@ -1672,17 +1758,14 @@ function animate() {
 
     sprintLegFBone.rotation.z = legF;
     sprintLegBBone.rotation.z = legB;
-    // Knee bends crisply upward when leg trails back or lifts through passing phase!
     matSprintLegF.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legF * 0.85 + Math.max(0, cCycle) * 0.45, 0, 1.15);
     matSprintLegB.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legB * 0.85 + Math.max(0, -cCycle) * 0.45, 0, 1.15);
     matSprintLegF.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(cCycle * 0.55, -0.6, 0.8);
     matSprintLegB.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(-cCycle * 0.55, -0.6, 0.8);
 
-    // Opposite arms pump dynamically with stride
     sprintArmFBone.rotation.z = -legF * 0.96;
     sprintArmBBone.rotation.z = -legB * 0.92;
 
-    // Billowing twin-tail + reactive hair pull + ahoge bounce
     const tailActivePull = f > 0 ? pTailL : pTailR;
     matSprintBody.uniforms.uTime.value = t * 1.9;
     matSprintBody.uniforms.uBreath.value = breath;
@@ -1692,35 +1775,46 @@ function animate() {
     matSprintBody.uniforms.uLeanX.value = -0.15;
     matSprintBody.uniforms.uPullL.value.set(tailActivePull.x * f, tailActivePull.y);
     matSprintBody.uniforms.uPullAhoge.value.set(pAhoge.x * f, pAhoge.y);
-  } else if (showSideR || showSideL) {
-    const sideOff = (absDeg - 90.0) / 38.0;
-    const sMesh = showSideR ? meshTurnSideR : meshTurnSideL;
-    const sMat = showSideR ? matTurnSideR : matTurnSideL;
-    sMesh.scale.set(1.0 - Math.min(1.0, sideOff * sideOff) * 0.12, 1.0, 1.0);
-    sMesh.rotation.z = -sideOff * 0.035 * (showSideR ? 1 : -1);
-    sMat.uniforms.uTime.value = t;
-    sMat.uniforms.uBreath.value = breath;
-    sMat.uniforms.uSwayL.value = tailL1.value + (activeMode === 'turn' ? -0.35 : 0);
-    sMat.uniforms.uSwayR.value = tailR1.value + (activeMode === 'turn' ? 0.35 : 0);
-    sMat.uniforms.uAhoge.value = ahogeSpring.value;
-    sMat.uniforms.uLeanX.value = bodySmooth.x * 0.4 + sideOff * 0.18;
-    sMat.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
-    sMat.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
-    sMat.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
-  } else if (showBack) {
-    const backOff = (180.0 - absDeg) / 50.0;
-    const bSign = Math.sign(totalTurnDeg) || 1;
-    meshTurnBack.scale.set(1.0 - Math.min(1.0, backOff * backOff) * 0.14, 1.0, 1.0);
-    meshTurnBack.rotation.z = bSign * backOff * 0.035;
-    matTurnBack.uniforms.uTime.value = t;
-    matTurnBack.uniforms.uBreath.value = breath;
-    matTurnBack.uniforms.uSwayL.value = tailL1.value + (activeMode === 'turn' ? -0.30 : 0);
-    matTurnBack.uniforms.uSwayR.value = tailR1.value + (activeMode === 'turn' ? -0.30 : 0);
-    matTurnBack.uniforms.uAhoge.value = ahogeSpring.value;
-    matTurnBack.uniforms.uLeanX.value = -bodySmooth.x * 0.45 + bSign * backOff * 0.18;
-    matTurnBack.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
-    matTurnBack.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
-    matTurnBack.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
+  } else {
+    // Seamless 8-angle cross-fade weights across 45° <-> 90° <-> 135° <-> 180° (zero hard pop!)
+    const FADE = 9.5;
+    const b1 = smoothstep01(67.5 - FADE, 67.5 + FADE, absDeg);
+    const b2 = smoothstep01(112.5 - FADE, 112.5 + FADE, absDeg);
+    const b3 = smoothstep01(157.5 - FADE, 157.5 + FADE, absDeg);
+    const w45  = 1.0 - b1;
+    const w90  = b1 * (1.0 - b2);
+    const w135 = b2 * (1.0 - b3);
+    const w180 = b3;
+
+    const weights = [
+      { tv: turnSign > 0 ? turnViews[0] : turnViews[1], w: w45 },
+      { tv: turnSign > 0 ? turnViews[2] : turnViews[3], w: w90 },
+      { tv: turnSign > 0 ? turnViews[4] : turnViews[5], w: w135 },
+      { tv: turnViews[6],                               w: w180 },
+    ];
+    let bestW = -1;
+    for (const { tv, w } of weights) {
+      if (w > bestW) { bestW = w; dominantTurnTag = tv.tag; }
+      if (w < 0.01) continue;
+      tv.mesh.visible = true;
+      tv.mesh.renderOrder = w >= 0.5 ? 7 : 6;
+      const angOff = (tv.center === 180 ? (180.0 - absDeg) : (absDeg - tv.center)) / 26.0;
+      const offSign = tv.center === 180 ? turnSign : -turnSign;
+      tv.mesh.scale.set(1.0 - Math.min(1.0, angOff * angOff) * 0.08, 1.0, 1.0);
+      tv.mesh.rotation.z = offSign * angOff * 0.024;
+      // Gamma-compensated alpha keeps total silhouette crisp & opaque during 50/50 transitions
+      tv.mat.uniforms.uOpacity.value = Math.min(1.0, Math.pow(w, 0.62));
+      tv.mat.uniforms.uTime.value = t;
+      tv.mat.uniforms.uBreath.value = breath;
+      tv.mat.uniforms.uSwayL.value = tailL1.value + spinHairWhip;
+      tv.mat.uniforms.uSwayR.value = tailR1.value + spinHairWhip;
+      tv.mat.uniforms.uAhoge.value = ahogeSpring.value;
+      const leanSign = tv.center >= 135 ? -1 : 1;
+      tv.mat.uniforms.uLeanX.value = bodySmooth.x * 0.38 * leanSign + angOff * 0.14 * turnSign;
+      tv.mat.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
+      tv.mat.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
+      tv.mat.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
+    }
   }
 
   bodyBendSpring.target = bodySmooth.x * parallaxScale + poseSmooth.modeBodyX + (showFront ? frontDegYaw * 0.25 : 0);
@@ -1760,16 +1854,18 @@ function animate() {
   legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-16.0 * dt)));
 
   meshLegL.visible = legLMode === 'stand';
-  walkLegL.stepMesh.visible = legLMode === 'walk_step';
-  walkLegL.liftMesh.visible = legLMode === 'walk_lift';
-  walkLegL.sitMesh.visible = legLMode === 'sit';
-  walkLegL.stepMesh.renderOrder = walkLegL.liftMesh.renderOrder = legLOrder;
+  walkLegL.contactMesh.visible = legLMode === 'walk_contact';
+  walkLegL.passingMesh.visible = legLMode === 'walk_passing';
+  walkLegL.pushMesh.visible    = legLMode === 'walk_push';
+  walkLegL.sitMesh.visible     = legLMode === 'sit';
+  walkLegL.contactMesh.renderOrder = walkLegL.passingMesh.renderOrder = walkLegL.pushMesh.renderOrder = legLOrder;
 
   meshLegR.visible = legRMode === 'stand';
-  walkLegR.stepMesh.visible = legRMode === 'walk_step';
-  walkLegR.liftMesh.visible = legRMode === 'walk_lift';
-  walkLegR.sitMesh.visible = legRMode === 'sit';
-  walkLegR.stepMesh.renderOrder = walkLegR.liftMesh.renderOrder = legROrder;
+  walkLegR.contactMesh.visible = legRMode === 'walk_contact';
+  walkLegR.passingMesh.visible = legRMode === 'walk_passing';
+  walkLegR.pushMesh.visible    = legRMode === 'walk_push';
+  walkLegR.sitMesh.visible     = legRMode === 'sit';
+  walkLegR.contactMesh.renderOrder = walkLegR.passingMesh.renderOrder = walkLegR.pushMesh.renderOrder = legROrder;
 
   const turnStanceX = activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + poseSmooth.legLStride + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + poseSmooth.legLLift, 0);
@@ -1799,9 +1895,18 @@ function animate() {
   matArmL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.18;
   matArmR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.18;
 
-  meshArmL.visible = !useWaveArmL;
+  const showWalkL = useWalkArms && !useWaveArmL && armLPullMag <= 0.03;
+  const showWalkR = useWalkArms && !useWaveArmR && armRPullMag <= 0.03;
+  meshArmL.visible = !useWaveArmL && !showWalkL;
+  walkArmL.visible = showWalkL;
+  walkArmL.scale.set(walkArmSign, 1, 1);
+  walkArmL.renderOrder = walkArmSign > 0 ? 7 : 2;
   waveArmL.grp.visible = useWaveArmL;
-  meshArmR.visible = !useWaveArmR;
+
+  meshArmR.visible = !useWaveArmR && !showWalkR;
+  walkArmR.visible = showWalkR;
+  walkArmR.scale.set(walkArmSign, 1, 1);
+  walkArmR.renderOrder = walkArmSign > 0 ? 2 : 7;
   waveArmR.grp.visible = useWaveArmR;
 
   armLBone.rotation.z += (armLBaseRot + bodyX * 0.13 + armLSway * 0.35 - armLBone.rotation.z) * jLerp;
@@ -2010,13 +2115,12 @@ function animate() {
 
   renderer.render(scene, camera);
 
-  // Update body-part hitboxes across all 360° views & render ONE unified overlay pass per frame
+  // Update body-part hitboxes across all 8 angles (360°) & render ONE unified overlay pass per frame
   scene.updateMatrixWorld(true);
   if (hipsBone.visible) {
     bodyPull.updateZones({ ahogeBone, headBone, armLBone, armRBone, legLBone, legRBone, tailLBone, tailRBone, torsoBone }, chibiScale);
   } else {
-    const turnTag = showBack ? 'back' : (showSideSprint ? (pgState.facing < 0 ? 'side_l' : 'side_r') : (showSideL ? 'side_l' : 'side_r'));
-    bodyPull.updateTurnZones(turnTag, turnHitAnchor, chibiScale);
+    bodyPull.updateTurnZones(dominantTurnTag, turnHitAnchor, chibiScale);
   }
   playground.clearHitboxCanvas();
   const toScreen = (wx, wy) => playground.worldToScreen(wx, wy, camState);

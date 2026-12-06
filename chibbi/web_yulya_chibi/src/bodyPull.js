@@ -99,8 +99,9 @@ export class YulyaBodyPull {
   }
 
   /**
-   * Recompute world-space interactive zones for 360° turnaround views (`side_r`, `side_l`, `back`)
-   * so AHOGE, twin-tail(s), HEADPAT, and PICK UP hitboxes & pulls work seamlessly at every view angle.
+   * Recompute world-space interactive zones for all 8 angles around 360°
+   * (`f45_r`, `f45_l`, `side_r`, `side_l`, `b135_r`, `b135_l`, `back`)
+   * so AHOGE, twin-tail(s), HEADPAT, and PICK UP hitboxes & pulls work seamlessly everywhere.
    */
   updateTurnZones(viewTag, turnAnchorObj, chibiScale) {
     const s = chibiScale;
@@ -110,16 +111,17 @@ export class YulyaBodyPull {
       return { x: _tmpV.x, y: _tmpV.y };
     };
 
-    if (viewTag === 'back') {
-      const ahP = wp(0.03, 1.56);
-      const ahA = wp(0.02, 1.48);
-      const hdT = wp(0.00, 1.38);
-      const tL1 = wp(-0.44, 0.78);
-      const tL2 = wp(-0.46, 0.42);
-      const tLA = wp(-0.30, 1.26);
-      const tR1 = wp(0.44, 0.78);
-      const tR2 = wp(0.46, 0.42);
-      const tRA = wp(0.30, 1.26);
+    if (viewTag === 'back' || viewTag === 'f45_r' || viewTag === 'f45_l' || viewTag === 'b135_r' || viewTag === 'b135_l') {
+      const shiftX = viewTag === 'f45_r' ? 0.04 : viewTag === 'f45_l' ? -0.04 : viewTag === 'b135_r' ? 0.03 : viewTag === 'b135_l' ? -0.03 : 0.0;
+      const ahP = wp(0.03 + shiftX, 1.56);
+      const ahA = wp(0.02 + shiftX, 1.48);
+      const hdT = wp(shiftX, 1.38);
+      const tL1 = wp(-0.44 + shiftX * 0.5, 0.78);
+      const tL2 = wp(-0.46 + shiftX * 0.5, 0.42);
+      const tLA = wp(-0.30 + shiftX * 0.5, 1.26);
+      const tR1 = wp(0.44 + shiftX * 0.5, 0.78);
+      const tR2 = wp(0.46 + shiftX * 0.5, 0.42);
+      const tRA = wp(0.30 + shiftX * 0.5, 1.26);
       const tor = wp(0.00, 0.58);
       this.zones = [
         { id: 'ahoge',    kind: 'pull', x: ahP.x, y: ahP.y, r: 0.13 * s, ax: ahA.x, ay: ahA.y, color: '#f59e0b', label: 'AHOGE' },
