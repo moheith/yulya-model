@@ -14,6 +14,7 @@ import { createRigShaders, evalTorsoWarpOffset, makePivotedGeo } from './shaders
 import { EXPR_CFG, createExpressionState } from './expressions.js';
 import { YulyaPlayground } from './playground.js';
 import { YulyaBodyPull } from './bodyPull.js';
+import { YulyaLipSync, VISEMES } from './lipsync.js';
 
 // ---------------------------------------------------------------------------
 // 1. DOM REFERENCES, WEBGL2 RENDERER & CAMERA FRAMING
@@ -490,6 +491,15 @@ Object.entries(mouthMats).forEach(([k, mat]) => {
   m.renderOrder = Z.MOUTH;
   mouthGroup.add(m);
 });
+const visemeMats = {};
+VISEMES.forEach((v) => {
+  const mat = makeSpriteMat(`/rig_parts/feat_mouth_viseme_${v}.png`);
+  mat.uniforms.uOpacity.value = 0.0;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(fpMouth.w, fpMouth.h), mat);
+  m.renderOrder = Z.MOUTH;
+  mouthGroup.add(m);
+  visemeMats[v] = mat;
+});
 headBone.add(mouthGroup);
 
 const meshFrontBangs = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), makeFrontBangsMat('/rig_parts/part_front_bangs.png'));
@@ -805,6 +815,22 @@ function setMode(mode) {
 }
 
 const bodyPull = new YulyaBodyPull();
+const lipSync = new YulyaLipSync();
+let talkWinkTimeout = null;
+
+function setMouthViseme(v) {
+  lipSync.setManualViseme(v);
+  document.querySelectorAll('[data-viseme]').forEach((b) => b.classList.toggle('active', b.dataset.viseme === v));
+  const talkBtn = document.getElementById('btn-talk-demo');
+  if (talkBtn) talkBtn.classList.toggle('active', lipSync.demoLoop);
+}
+
+function speakLine(text, emoteSec = null) {
+  if (lipSync.manualViseme === 'auto') {
+    lipSync.speakText(text, { rate: 1.08 });
+  }
+  playground.showEmote(text, emoteSec !== null ? emoteSec : Math.max(1.4, lipSync.totalDuration + 0.55));
+}
 const playground = new YulyaPlayground({
   worldLayer,
   hitboxCanvas,
@@ -883,7 +909,7 @@ function triggerHeadpat() {
   const loveMode = bodyPull.patCombo >= 3;
   setExpression(loveMode ? 'hearts' : 'happy', 2.4);
   blushTarget = loveMode ? 0.95 : 0.85;
-  playground.showEmote(loveMode ? 'Love!! ♥' : 'Hehe~ ♪', 1.4);
+  speakLine(loveMode ? 'Love!! ♥' : 'Hehe~ ♪', 1.4);
   headSquishSpring.impulse(2.5 * bounceScale);
   squishSpring.impulse(1.25 * bounceScale);
   ahogeSpring.impulse(6.0 * bounceScale);
@@ -938,7 +964,7 @@ function triggerAngryTease(level = 1, side = -1, part = 'cheek_l') {
     const lines = isHair
       ? ['STOP PULLING MY HAIR!! 💢💢', 'HANDS OFF MY TAILS!! 💢💢', 'YOU ASKED FOR IT!! 💢💢']
       : ['STOP PINCHING ME!! 💢💢', 'THAT\'S IT!! 💢💢', 'BAKA!! HANDS OFF!! 💢💢'];
-    playground.showEmote(lines[Math.floor(Math.random() * lines.length)], 2.2);
+    speakLine(lines[Math.floor(Math.random() * lines.length)], 2.2);
   } else if (level >= 2) {
     gestureReact.kind = 'flipoff';
     gestureReact.timer = 2.1;
@@ -949,7 +975,7 @@ function triggerAngryTease(level = 1, side = -1, part = 'cheek_l') {
     const lines = isHair
       ? ['Hands off my hair!! 💢', 'Excuse me?! 💢', 'Don\'t touch my ahoge!! 💢']
       : ['Hey!! Let go!! 💢', 'Seriously?! Baka!! 💢', 'Mean!! 💢'];
-    playground.showEmote(lines[Math.floor(Math.random() * lines.length)], 1.9);
+    speakLine(lines[Math.floor(Math.random() * lines.length)], 1.9);
   } else {
     gestureReact.kind = 'point';
     gestureReact.timer = 1.75;
@@ -957,7 +983,7 @@ function triggerAngryTease(level = 1, side = -1, part = 'cheek_l') {
     gestureReact.angerVein = true;
     setExpression('pouty', 1.8);
     blushTarget = 0.78;
-    playground.showEmote(isHair ? 'Hey! Stop pulling! 💢' : 'Hey! Don\'t pinch! 💢', 1.6);
+    speakLine(isHair ? 'Hey! Stop pulling! 💢' : 'Hey! Don\'t pinch! 💢', 1.6);
   }
   squishSpring.impulse(1.4 * bounceScale);
   headSquishSpring.impulse(1.5 * bounceScale);
@@ -1245,6 +1271,29 @@ document.querySelectorAll('[data-expr]').forEach((b) => {
   };
 });
 document.querySelectorAll('[data-hand]').forEach((b) => { b.onclick = () => setHandForm(b.dataset.hand); });
+document.querySelectorAll('[data-viseme]').forEach((b) => { b.onclick = () => setMouthViseme(b.dataset.viseme); });
+const btnTalkDemo = document.getElementById('btn-talk-demo');
+if (btnTalkDemo) {
+  btnTalkDemo.onclick = () => {
+    if (talkWinkTimeout) { clearTimeout(talkWinkTimeout); talkWinkTimeout = null; }
+    if (lipSync.demoLoop) {
+      lipSync.stopTalk();
+      btnTalkDemo.classList.remove('active');
+    } else {
+      setMouthViseme('auto');
+      btnTalkDemo.classList.add('active');
+      lipSync.startDemoTalk((item, dur) => {
+        playground.showEmote(item.text, dur + 0.55);
+        if (item.expr) setExpression(item.expr, dur + 0.6);
+        if (item.winkAt > 0) {
+          talkWinkTimeout = setTimeout(() => {
+            if (lipSync.demoLoop) setExpression('wink_l', 0.45);
+          }, item.winkAt * dur * 1000);
+        }
+      });
+    }
+  };
+}
 document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => setCameraPreset(b.dataset.cam); });
 document.getElementById('btn-headpat').onclick = () => triggerHeadpat();
 document.getElementById('btn-blink').onclick = () => { blinkProgress = 0; };
@@ -1338,6 +1387,8 @@ document.getElementById('btn-reset').onclick = () => {
   gestureReact.timer = 0;
   gestureReact.kind = 'none';
   gestureReact.angerVein = false;
+  lipSync.stopTalk();
+  setMouthViseme('auto');
   setHandForm('auto');
   setMode('idle');
   setExpression('relaxed', 0);
@@ -1356,6 +1407,9 @@ window.__chibiDebug = {
   setMode,
   setExpression,
   setHandForm,
+  setViseme: setMouthViseme,
+  speakText: (txt) => speakLine(txt),
+  lipSync,
   triggerAngryTease,
   setCameraPreset,
   triggerHeadpat,
@@ -2493,8 +2547,11 @@ function animate() {
   eyeL.grp.scale.set(eyeLScaleX, 1.0, 1.0);
   eyeR.grp.scale.set(eyeRScaleX, 1.0, 1.0);
 
+  // Step Live2D vowel viseme & talking lip-sync engine (text timeline, WebAudio analyser, or manual viseme)
+  const ls = lipSync.step(dt, debugTimeOverride !== null);
+
   const browParX = angleX * 0.034;
-  const browParY = angleY * 0.028 + exprState.browLift * 0.016;
+  const browParY = angleY * 0.028 + (exprState.browLift + ls.browBounce) * 0.016;
   browLGroup.position.set(fpBrowL.x + browParX, fpBrowL.y + browParY + (1.0 - exprState.openL) * (1.0 - exprState.happy) * -0.006, 0);
   browRGroup.position.set(fpBrowR.x + browParX, fpBrowR.y + browParY + (1.0 - exprState.openR) * (1.0 - exprState.happy) * -0.006, 0);
   browLGroup.rotation.z = exprState.browTiltL;
@@ -2502,13 +2559,27 @@ function animate() {
   browLGroup.scale.set(eyeLScaleX, 1.0, 1.0);
   browRGroup.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  // Subtle trembling on panic/dizzy wobble mouth & gentle puff pulse on pouty mouth
-  const mouthShiverX = (cfg.mouth === 'wobble' ? Math.sin(t * 38.0) * 0.0028 : 0);
-  const puffBreath = exprState.cheekPuff * (0.04 + breath * 0.025);
-  mouthGroup.position.set(fpMouth.x + angleX * 0.038 + mouthShiverX, fpMouth.y + angleY * 0.022 - exprState.cheekPuff * 0.004, 0);
-  mouthGroup.scale.set(1.0 - Math.abs(angleX) * 0.05 + puffBreath, 1.0 + breath * 0.025 + puffBreath * 0.5, 1.0);
+  // Upper-lip-anchored talking mouth + subtle organic jaw/head nod & expression cross-fade!
+  const mouthShiverX = (cfg.mouth === 'wobble' && ls.blend < 0.5 ? Math.sin(t * 38.0) * 0.0028 : 0);
+  const puffBreath = exprState.cheekPuff * (1.0 - ls.blend) * (0.04 + breath * 0.025);
+  const jawDropY = -ls.openness * ls.blend * 0.0035;
+  mouthGroup.position.set(
+    fpMouth.x + angleX * 0.038 + mouthShiverX,
+    fpMouth.y + angleY * 0.022 - exprState.cheekPuff * (1.0 - ls.blend) * 0.004 + jawDropY,
+    0,
+  );
+  mouthGroup.scale.set(
+    (1.0 - Math.abs(angleX) * 0.05 + puffBreath) * ls.jawScaleX,
+    (1.0 + breath * 0.025 + puffBreath * 0.5) * ls.jawScaleY,
+    1.0,
+  );
+  headBone.rotation.z += ls.headNod * Math.sin(t * 9.5);
   Object.entries(mouthMats).forEach(([k, mat]) => {
-    mat.uniforms.uOpacity.value += ((k === cfg.mouth ? 1.0 : 0.0) - mat.uniforms.uOpacity.value) * eLerp;
+    const exprGoal = (k === cfg.mouth ? 1.0 : 0.0) * (1.0 - ls.blend);
+    mat.uniforms.uOpacity.value += (exprGoal - mat.uniforms.uOpacity.value) * (ls.blend > 0.05 ? Math.min(1.0, eLerp * 1.45) : eLerp);
+  });
+  VISEMES.forEach((v) => {
+    visemeMats[v].uniforms.uOpacity.value = ls.weights[v] * ls.blend;
   });
 
   if (revertTimer > 0) {
