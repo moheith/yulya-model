@@ -816,7 +816,6 @@ function setMode(mode) {
 
 const bodyPull = new YulyaBodyPull();
 const lipSync = new YulyaLipSync();
-let talkWinkTimeout = null;
 
 function setMouthViseme(v) {
   lipSync.setManualViseme(v);
@@ -1178,9 +1177,13 @@ window.addEventListener('pointerup', (e) => {
         if (annoyanceLevel >= 2.8) lvl = 3;
         else if (annoyanceLevel >= 1.7 || Math.random() < 0.55) lvl = 2;
         triggerAngryTease(lvl, side, wasPulled);
+      } else if (wasPulled.startsWith('leg')) {
+        // Leg pull release: playful balance recovery (no 'shy' expression or shy hands!)
+        setExpression('surprised', 1.15);
+        speakLine('Whoa! Watch my boot!', 1.3);
       } else {
-        setExpression('shy', 1.6);
-        playground.showEmote('Hmph! 😤', 1.2);
+        setExpression('surprised', 1.15);
+        speakLine('Hey! Careful~', 1.2);
       }
       return;
     }
@@ -1275,7 +1278,6 @@ document.querySelectorAll('[data-viseme]').forEach((b) => { b.onclick = () => se
 const btnTalkDemo = document.getElementById('btn-talk-demo');
 if (btnTalkDemo) {
   btnTalkDemo.onclick = () => {
-    if (talkWinkTimeout) { clearTimeout(talkWinkTimeout); talkWinkTimeout = null; }
     if (lipSync.demoLoop) {
       lipSync.stopTalk();
       btnTalkDemo.classList.remove('active');
@@ -1285,11 +1287,6 @@ if (btnTalkDemo) {
       lipSync.startDemoTalk((item, dur) => {
         playground.showEmote(item.text, dur + 0.55);
         if (item.expr) setExpression(item.expr, dur + 0.6);
-        if (item.winkAt > 0) {
-          talkWinkTimeout = setTimeout(() => {
-            if (lipSync.demoLoop) setExpression('wink_l', 0.45);
-          }, item.winkAt * dur * 1000);
-        }
       });
     }
   };
@@ -1466,6 +1463,14 @@ window.__chibiDebug = {
     eyeLScaleX: +eyeL.grp.scale.x.toFixed(3),
     eyeRScaleX: +eyeR.grp.scale.x.toFixed(3),
     blush: +headWarpUniforms.uBlush.value.toFixed(3),
+    isTalking: lipSync.active || lipSync.demoLoop || lipSync.streamHoldTimer > 0,
+    talkHeadTilt: +lipSync.talkHeadTilt.toFixed(4),
+    talkHeadYaw: +lipSync.talkHeadYaw.toFixed(4),
+    talkHeadPitch: +lipSync.talkHeadPitch.toFixed(4),
+    talkGazeX: +lipSync.talkGazeX.toFixed(4),
+    talkGazeY: +lipSync.talkGazeY.toFixed(4),
+    talkWinkL: +lipSync.talkWinkL.toFixed(3),
+    shyVisible: shyForeArmL.visible,
   }),
 };
 
@@ -2370,14 +2375,18 @@ function animate() {
     }
   }
 
-  bodyBendSpring.target = bodySmooth.x * parallaxScale + poseSmooth.modeBodyX + (showFront ? frontDegYaw * 0.25 : 0);
+  // Step Live2D vowel viseme & expressive talking head/eye engine BEFORE head/body/eye transforms
+  const ls = lipSync.step(dt, debugTimeOverride !== null);
+  const talkPoseScale = (pickedUp || activeMode === 'dance') ? 0.35 : 1.0;
+
+  bodyBendSpring.target = bodySmooth.x * parallaxScale + poseSmooth.modeBodyX + (showFront ? frontDegYaw * 0.25 : 0) + ls.talkBodySway * talkPoseScale;
   const bodyX = THREE.MathUtils.clamp(bodyBendSpring.step(dt), -1.35, 1.35);
   const bodyY = THREE.MathUtils.clamp(bodySmooth.y * parallaxScale, -1.2, 1.2);
   const bodyZ = THREE.MathUtils.clamp(bodyX * 0.65 + poseSmooth.modeBodyZ, -1.35, 1.35);
-  const angleX = THREE.MathUtils.clamp(headSmooth.x * parallaxScale + turnYaw * 0.96, -1.30, 1.30);
-  const angleY = THREE.MathUtils.clamp(headSmooth.y * parallaxScale + breathLag * 0.035, -1.2, 1.2);
+  const angleX = THREE.MathUtils.clamp(headSmooth.x * parallaxScale + turnYaw * 0.96 + ls.talkHeadYaw * talkPoseScale, -1.30, 1.30);
+  const angleY = THREE.MathUtils.clamp(headSmooth.y * parallaxScale + breathLag * 0.035 + ls.talkHeadPitch * talkPoseScale, -1.2, 1.2);
 
-  headTiltSpring.target = -angleX * 0.095 + poseSmooth.modeTilt + breathLag * 0.012;
+  headTiltSpring.target = -angleX * 0.095 + poseSmooth.modeTilt + breathLag * 0.012 + ls.talkHeadTilt * talkPoseScale;
   const headZ = headTiltSpring.step(dt);
   const bangsSway = bangsSpring.step(dt);
   const armLSway = armLSpring.step(dt);
@@ -2547,9 +2556,6 @@ function animate() {
   eyeL.grp.scale.set(eyeLScaleX, 1.0, 1.0);
   eyeR.grp.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  // Step Live2D vowel viseme & talking lip-sync engine (text timeline, WebAudio analyser, or manual viseme)
-  const ls = lipSync.step(dt, debugTimeOverride !== null);
-
   const browParX = angleX * 0.034;
   const browParY = angleY * 0.028 + (exprState.browLift + ls.browBounce) * 0.016;
   browLGroup.position.set(fpBrowL.x + browParX, fpBrowL.y + browParY + (1.0 - exprState.openL) * (1.0 - exprState.happy) * -0.006, 0);
@@ -2559,7 +2565,7 @@ function animate() {
   browLGroup.scale.set(eyeLScaleX, 1.0, 1.0);
   browRGroup.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  // Upper-lip-anchored talking mouth + subtle organic jaw/head nod & expression cross-fade!
+  // Upper-lip-anchored talking mouth + subtle organic jaw stretch & expression cross-fade!
   const mouthShiverX = (cfg.mouth === 'wobble' && ls.blend < 0.5 ? Math.sin(t * 38.0) * 0.0028 : 0);
   const puffBreath = exprState.cheekPuff * (1.0 - ls.blend) * (0.04 + breath * 0.025);
   const jawDropY = -ls.openness * ls.blend * 0.0035;
@@ -2573,7 +2579,6 @@ function animate() {
     (1.0 + breath * 0.025 + puffBreath * 0.5) * ls.jawScaleY,
     1.0,
   );
-  headBone.rotation.z += ls.headNod * Math.sin(t * 9.5);
   Object.entries(mouthMats).forEach(([k, mat]) => {
     const exprGoal = (k === cfg.mouth ? 1.0 : 0.0) * (1.0 - ls.blend);
     mat.uniforms.uOpacity.value += (exprGoal - mat.uniforms.uOpacity.value) * (ls.blend > 0.05 ? Math.min(1.0, eLerp * 1.45) : eLerp);
@@ -2588,7 +2593,10 @@ function animate() {
       setExpression('relaxed', 0);
     }
   }
-  if (autoBlinkEnabled && blinkProgress < 0 && t >= nextBlinkAt) blinkProgress = 0;
+  if (ls.talkShinePulse) {
+    eyeShineSpringY.impulse(-0.085 * bounceScale);
+  }
+  if (autoBlinkEnabled && blinkProgress < 0 && (t >= nextBlinkAt || ls.talkBlinkPulse)) blinkProgress = 0;
   if (blinkProgress >= 0) {
     blinkProgress += dt / 0.175;
     if (blinkProgress >= 1.0) {
@@ -2613,16 +2621,20 @@ function animate() {
   const shJigX = THREE.MathUtils.clamp(eyeShineSpringX.step(dt), -0.025, 0.025);
   const shJigY = THREE.MathUtils.clamp(eyeShineSpringY.step(dt), -0.025, 0.025);
   const pupilScale = exprState.pupil + Math.sin(t * 2.15) * 0.022 + headWarpUniforms.uBlush.value * 0.045;
-  const gx = THREE.MathUtils.clamp(eyeSmooth.x * 0.95 + turnYaw * 0.45, -1, 1);
-  const gy = THREE.MathUtils.clamp(eyeSmooth.y * 0.85 + (activeMode === 'shy' ? -0.35 : 0.0), -1, 1);
+  const gx = THREE.MathUtils.clamp(eyeSmooth.x * 0.95 + turnYaw * 0.45 + ls.talkGazeX, -1, 1);
+  const gy = THREE.MathUtils.clamp(eyeSmooth.y * 0.85 + (activeMode === 'shy' ? -0.35 : 0.0) + ls.talkGazeY, -1, 1);
 
   const comicEyeMix = Math.min(1.0, exprState.squint + exprState.dizzy + exprState.sleepyEye);
   const openBaseOpacity = Math.max(0.0, 1.0 - comicEyeMix);
   const hPulse = 1.0 + Math.sin(t * 6.8) * 0.08;
   const tearShiver = Math.sin(t * 14.0) * 0.003;
+  const allowTalkEyeSoft = targetExpr === 'relaxed' || targetExpr === 'starry' || targetExpr === 'smug' || targetExpr === 'hearts';
+  const allowTalkWink = targetExpr === 'relaxed' || targetExpr === 'starry' || targetExpr === 'smug';
 
   for (const [eye, openCh, sign] of [[eyeL, exprState.openL, 1], [eyeR, exprState.openR, -1]]) {
-    const openVal = Math.max(0.0, openCh * manualEyeOpen * (1.0 - effectiveBlink));
+    const softLid = (allowTalkEyeSoft && openCh > 0.5) ? (1.0 - ls.talkEyeSoft) : 1.0;
+    const talkWink = (sign === 1 && allowTalkWink && openCh > 0.5) ? ls.talkWinkL : 0.0;
+    const openVal = Math.max(0.0, openCh * manualEyeOpen * (1.0 - effectiveBlink) * softLid * (1.0 - talkWink));
     eye.eyeMat.uniforms.uGaze.value.set(gx, gy);
     eye.eyeMat.uniforms.uShineJiggle.value.set(shJigX, shJigY);
     eye.eyeMat.uniforms.uPupilScale.value = pupilScale;
