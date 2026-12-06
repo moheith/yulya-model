@@ -118,7 +118,12 @@ export function createRigShaders(renderer) {
   const headWarpUniforms = {
     uAngleX: { value: 0.0 },
     uAngleY: { value: 0.0 },
-    uBlush: { value: 0.0 },
+    uBlush: { value: 0.14 },
+    uBlushBridge: { value: 0.0 },
+    uBlushHatch: { value: 0.0 },
+    uBlushWarm: { value: 0.85 },
+    uCheekPuff: { value: 0.0 },
+    uGloom: { value: 0.0 },
     uBangsSway: { value: 0.0 },
     uTime: { value: 0.0 },
     uCheekPullL: { value: new THREE.Vector2(0, 0) },
@@ -346,11 +351,16 @@ export function createRigShaders(renderer) {
         uAngleX: headWarpUniforms.uAngleX,
         uAngleY: headWarpUniforms.uAngleY,
         uBlush: headWarpUniforms.uBlush,
+        uBlushBridge: headWarpUniforms.uBlushBridge,
+        uBlushHatch: headWarpUniforms.uBlushHatch,
+        uBlushWarm: headWarpUniforms.uBlushWarm,
+        uCheekPuff: headWarpUniforms.uCheekPuff,
+        uGloom: headWarpUniforms.uGloom,
         uCheekPullL: headWarpUniforms.uCheekPullL,
         uCheekPullR: headWarpUniforms.uCheekPullR,
       },
       vertexShader: `
-        uniform float uAngleX, uAngleY;
+        uniform float uAngleX, uAngleY, uCheekPuff;
         uniform vec2 uCheekPullL, uCheekPullR;
         varying vec2 vUv;
         void main() {
@@ -366,49 +376,91 @@ export function createRigShaders(renderer) {
           pos.y += -u * uAngleX * 0.008;
           pos.x += v * uAngleX * -0.009;
 
-          // Elastic mochi Cheek Pinch deformer
+          // Elastic mochi Cheek Pinch deformer + Pouty Puffed Cheeks bulge
           vec2 dL = (uv - vec2(0.28, 0.22)) * vec2(4.4, 4.8);
           vec2 dR = (uv - vec2(0.72, 0.22)) * vec2(4.4, 4.8);
-          pos.xy += uCheekPullL * exp(-dot(dL, dL)) * 0.30 + uCheekPullR * exp(-dot(dR, dR)) * 0.30;
+          float wL = exp(-dot(dL, dL));
+          float wR = exp(-dot(dR, dR));
+          pos.xy += uCheekPullL * wL * 0.30 + uCheekPullR * wR * 0.30;
+
+          // Adorable puffed-out lower cheeks when pouty (matches Flow POUTY preview!)
+          vec2 pL = (uv - vec2(0.26, 0.24)) * vec2(4.8, 5.4);
+          vec2 pR = (uv - vec2(0.74, 0.24)) * vec2(4.8, 5.4);
+          float puffL = exp(-dot(pL, pL));
+          float puffR = exp(-dot(pR, pR));
+          pos.x += (puffR - puffL) * 0.024 * uCheekPuff;
+          pos.y -= (puffL + puffR) * 0.009 * uCheekPuff;
 
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
       fragmentShader: `
         uniform sampler2D uTex;
-        uniform float uBlush;
+        uniform float uBlush, uBlushBridge, uBlushHatch, uBlushWarm, uGloom;
         varying vec2 vUv;
 
-        float blushStroke(vec2 uv, vec2 center, float tilt) {
+        float blushStroke(vec2 uv, vec2 center, float tilt, float halfLen) {
           vec2 p = uv - center;
           p.x -= p.y * tilt;
-          float d = length(vec2(p.x / 0.0042, max(0.0, abs(p.y) - 0.011) / 0.0042));
-          return 1.0 - smoothstep(0.55, 1.15, d);
+          float d = length(vec2(p.x / 0.0036, max(0.0, abs(p.y) - halfLen) / 0.0036));
+          return 1.0 - smoothstep(0.50, 1.15, d);
         }
 
         void main() {
           vec4 c = texture2D(uTex, vUv);
           if (c.a < 0.01) discard;
-          if (uBlush > 0.01) {
-            vec2 dL = (vUv - vec2(0.305, 0.305)) / vec2(0.098, 0.048);
-            vec2 dR = (vUv - vec2(0.695, 0.305)) / vec2(0.098, 0.048);
-            float cheekGlow = clamp(exp(-dot(dL, dL)) + exp(-dot(dR, dR)), 0.0, 1.0);
-            vec2 dBridge = (vUv - vec2(0.50, 0.312)) / vec2(0.18, 0.032);
-            float bridgeGlow = exp(-dot(dBridge, dBridge)) * smoothstep(0.45, 0.95, uBlush) * 0.42;
-            float glow = clamp(cheekGlow + bridgeGlow, 0.0, 1.0);
-            c.rgb = mix(c.rgb, vec3(1.0, 0.44, 0.56), glow * uBlush * 0.44);
 
-            float linesL = max(
-              blushStroke(vUv, vec2(0.268, 0.304), 0.38),
-              max(blushStroke(vUv, vec2(0.296, 0.301), 0.38), blushStroke(vUv, vec2(0.324, 0.298), 0.38))
-            );
-            float linesR = max(
-              blushStroke(vUv, vec2(0.676, 0.298), 0.38),
-              max(blushStroke(vUv, vec2(0.704, 0.301), 0.38), blushStroke(vUv, vec2(0.732, 0.304), 0.38))
-            );
-            float hatch = max(linesL, linesR) * smoothstep(0.22, 0.85, uBlush);
-            c.rgb = mix(c.rgb, vec3(0.95, 0.34, 0.48), hatch * 0.58);
+          // Expression-tailored anime blush (warm peach vs rosy coral + bridge glow + hatch + glossy sheen)
+          if (uBlush > 0.01) {
+            vec2 dL = (vUv - vec2(0.305, 0.305)) / vec2(0.102, 0.050);
+            vec2 dR = (vUv - vec2(0.695, 0.305)) / vec2(0.102, 0.050);
+            float cheekGlow = clamp(exp(-dot(dL, dL)) + exp(-dot(dR, dR)), 0.0, 1.0);
+
+            vec2 dBridge = (vUv - vec2(0.50, 0.312)) / vec2(0.21, 0.042);
+            float bridgeGlow = exp(-dot(dBridge, dBridge)) * uBlushBridge * 0.72;
+            float glow = clamp(cheekGlow + bridgeGlow, 0.0, 1.0);
+
+            vec3 blushCol = mix(vec3(0.99, 0.40, 0.49), vec3(1.00, 0.62, 0.52), uBlushWarm);
+            c.rgb = mix(c.rgb, blushCol, glow * uBlush * 0.48);
+
+            // Cute tiny anime cheek highlight dots on happy / starry / shy expressions
+            float glossAmt = smoothstep(0.38, 0.85, uBlush) * (1.0 - uBlushWarm * 0.75) * (1.0 - uGloom * 0.8);
+            vec2 gL = (vUv - vec2(0.278, 0.320)) / vec2(0.013, 0.0075);
+            vec2 gR = (vUv - vec2(0.722, 0.320)) / vec2(0.013, 0.0075);
+            float cheekGloss = clamp(exp(-dot(gL, gL)) + exp(-dot(gR, gR)), 0.0, 1.0) * glossAmt;
+            c.rgb = mix(c.rgb, vec3(1.0, 0.95, 0.96), cheekGloss * 0.38);
+
+            // Crisp diagonal anime blush hatch lines on cheeks + optional nose bridge
+            if (uBlushHatch > 0.02) {
+              float linesL = max(
+                blushStroke(vUv, vec2(0.264, 0.304), 0.36, 0.010),
+                max(blushStroke(vUv, vec2(0.292, 0.301), 0.36, 0.011), blushStroke(vUv, vec2(0.320, 0.298), 0.36, 0.010))
+              );
+              float linesR = max(
+                blushStroke(vUv, vec2(0.680, 0.298), 0.36, 0.010),
+                max(blushStroke(vUv, vec2(0.708, 0.301), 0.36, 0.011), blushStroke(vUv, vec2(0.736, 0.304), 0.36, 0.010))
+              );
+              float bridgeLines = 0.0;
+              if (uBlushBridge > 0.30) {
+                bridgeLines = max(
+                  max(blushStroke(vUv, vec2(0.452, 0.312), 0.32, 0.0085), blushStroke(vUv, vec2(0.484, 0.313), 0.32, 0.0085)),
+                  max(blushStroke(vUv, vec2(0.516, 0.313), 0.32, 0.0085), blushStroke(vUv, vec2(0.548, 0.312), 0.32, 0.0085))
+                ) * smoothstep(0.30, 0.85, uBlushBridge);
+              }
+              float hatch = max(max(linesL, linesR), bridgeLines * 0.85) * uBlushHatch;
+              c.rgb = mix(c.rgb, vec3(0.93, 0.30, 0.44), hatch * 0.56);
+            }
           }
+
+          // Dramatic indigo-blue anime forehead gloom shadow + vertical dread lines (panic / dizzy!)
+          if (uGloom > 0.01) {
+            float topGrad = smoothstep(0.38, 0.82, vUv.y);
+            float dreadLines = 0.5 + 0.5 * sin(vUv.x * 138.0);
+            float lineStr = smoothstep(0.62, 0.96, dreadLines) * smoothstep(0.42, 0.78, vUv.y);
+            float gloomMask = clamp(topGrad * 0.58 + lineStr * 0.24, 0.0, 0.85) * uGloom;
+            c.rgb = mix(c.rgb, vec3(0.24, 0.28, 0.62), gloomMask);
+          }
+
           gl_FragColor = c;
           #include <colorspace_fragment>
         }
@@ -427,6 +479,7 @@ export function createRigShaders(renderer) {
         uAngleY: headWarpUniforms.uAngleY,
         uBangsSway: headWarpUniforms.uBangsSway,
         uTime: headWarpUniforms.uTime,
+        uGloom: headWarpUniforms.uGloom,
       },
       vertexShader: `
         uniform float uAngleX, uAngleY, uBangsSway, uTime;
@@ -456,7 +509,24 @@ export function createRigShaders(renderer) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
-      fragmentShader: SIMPLE_FRAG,
+      fragmentShader: `
+        uniform sampler2D uTex;
+        uniform float uGloom;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(uTex, vUv);
+          if (c.a < 0.01) discard;
+          if (uGloom > 0.01) {
+            float topGrad = smoothstep(0.46, 0.90, vUv.y);
+            float dreadLines = 0.5 + 0.5 * sin(vUv.x * 138.0);
+            float lineStr = smoothstep(0.64, 0.96, dreadLines) * smoothstep(0.50, 0.86, vUv.y);
+            float gloomMask = clamp(topGrad * 0.54 + lineStr * 0.22, 0.0, 0.80) * uGloom;
+            c.rgb = mix(c.rgb, vec3(0.22, 0.27, 0.60), gloomMask);
+          }
+          gl_FragColor = c;
+          #include <colorspace_fragment>
+        }
+      `,
     });
   }
 

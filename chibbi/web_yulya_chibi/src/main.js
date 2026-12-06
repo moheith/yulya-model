@@ -317,9 +317,15 @@ function buildEyeRig(side, fp) {
   tearMesh.position.set(-0.018 * s, -0.044, 0);
   tearMesh.renderOrder = 11;
 
-  grp.add(eyeMesh, squintMesh, dizzyMesh, heartMesh, tearMesh);
+  const sleepyMat = makeSpriteMat(`/rig_parts/feat_eye_${side}_sleepy.png`);
+  sleepyMat.uniforms.uOpacity.value = 0.0;
+  const sleepyMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.w * 1.04, fp.h * 1.04), sleepyMat);
+  sleepyMesh.position.set(0.0, -0.006, 0);
+  sleepyMesh.renderOrder = 10;
+
+  grp.add(eyeMesh, squintMesh, dizzyMesh, heartMesh, tearMesh, sleepyMesh);
   headBone.add(grp);
-  return { grp, eyeMat, squintMat, dizzyMat, dizzyMesh, heartMat, heartMesh, tearMat, tearMesh };
+  return { grp, eyeMat, squintMat, dizzyMat, dizzyMesh, heartMat, heartMesh, tearMat, tearMesh, sleepyMat, sleepyMesh };
 }
 
 const fpEyeL = featPos(FEAT.eye_l);
@@ -351,6 +357,9 @@ const mouthMats = {
   happy:     makeSpriteMat('/rig_parts/feat_mouth_happy.png'),
   surprised: makeSpriteMat('/rig_parts/feat_mouth_surprised.png'),
   pout:      makeSpriteMat('/rig_parts/feat_mouth_pout.png'),
+  pout_puff: makeSpriteMat('/rig_parts/feat_mouth_pout_puff.png'),
+  wobble:    makeSpriteMat('/rig_parts/feat_mouth_wobble.png'),
+  sad:       makeSpriteMat('/rig_parts/feat_mouth_sad.png'),
   cat:       makeSpriteMat('/rig_parts/feat_mouth_cat.png'),
   sleepy:    makeSpriteMat('/rig_parts/feat_mouth_sleepy.png'),
 };
@@ -381,6 +390,35 @@ const sweatdropMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.128), matS
 sweatdropMesh.position.set(0.245, 0.445, 0);
 sweatdropMesh.renderOrder = 14;
 headBone.add(sweatdropMesh);
+
+// Google Flow Studio Anime Comic FX Overlays (Pout Puff, Sleepy zZz, Hearts, Sparkles)
+const matFxPuff = makeSpriteMat('/rig_parts/fx_pout_puff.png');
+matFxPuff.uniforms.uOpacity.value = 0.0;
+const fxPuffMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.165, 0.165), matFxPuff);
+fxPuffMesh.position.set(0.30, 0.09, 0);
+fxPuffMesh.renderOrder = 14;
+headBone.add(fxPuffMesh);
+
+const matFxZzz = makeSpriteMat('/rig_parts/fx_zzz.png');
+matFxZzz.uniforms.uOpacity.value = 0.0;
+const fxZzzMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), matFxZzz);
+fxZzzMesh.position.set(0.36, 0.56, 0);
+fxZzzMesh.renderOrder = 14;
+headBone.add(fxZzzMesh);
+
+const matFxHearts = makeSpriteMat('/rig_parts/fx_hearts.png');
+matFxHearts.uniforms.uOpacity.value = 0.0;
+const fxHeartsMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.23), matFxHearts);
+fxHeartsMesh.position.set(-0.35, 0.55, 0);
+fxHeartsMesh.renderOrder = 14;
+headBone.add(fxHeartsMesh);
+
+const matFxSparkles = makeSpriteMat('/rig_parts/fx_sparkles.png');
+matFxSparkles.uniforms.uOpacity.value = 0.0;
+const fxSparklesMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), matFxSparkles);
+fxSparklesMesh.position.set(0.36, 0.54, 0);
+fxSparklesMesh.renderOrder = 14;
+headBone.add(fxSparklesMesh);
 
 const tailW = 172 * PX;
 const tailH = tailW * (1027 / 427);
@@ -540,7 +578,7 @@ let manualEyeOpen = 1.0;
 let mouseTrackEnabled = true;
 let autoBlinkEnabled = true;
 let extraBlushEnabled = false;
-let blushTarget = 0.0;
+let blushTarget = EXPR_CFG.relaxed.blush;
 let revertTimer = 0;
 let playgroundWanted = true;
 
@@ -577,25 +615,25 @@ function setMode(mode) {
   activeMode = mode;
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   if (mode === 'wave') {
-    setExpression('wink_l', 0); blushTarget = 0.55; squishSpring.impulse(0.6); ahogeSpring.impulse(4.0);
+    setExpression('wink_l', 0); blushTarget = 0.55; squishSpring.impulse(0.55); ahogeSpring.impulse(3.8);
   } else if (mode === 'walk') {
-    setExpression('relaxed', 0); blushTarget = 0.25; squishSpring.impulse(0.5); ahogeSpring.impulse(2.8);
+    setExpression('relaxed', 0); blushTarget = 0.24; squishSpring.impulse(0.45); ahogeSpring.impulse(2.4);
   } else if (mode === 'turn') {
-    setExpression('relaxed', 0); blushTarget = 0.20; squishSpring.impulse(0.35); ahogeSpring.impulse(2.4);
+    setExpression('relaxed', 0); blushTarget = 0.20; squishSpring.impulse(0.32); ahogeSpring.impulse(2.2);
   } else if (mode === 'hop') {
-    setExpression('happy', 0); blushTarget = 0.65; burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65);
+    setExpression('happy', 0); blushTarget = 0.68; burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65);
   } else if (mode === 'dance') {
-    setExpression('starry', 0); blushTarget = 0.65; squishSpring.impulse(0.9); ahogeSpring.impulse(4.5);
+    setExpression('starry', 0); blushTarget = 0.72; squishSpring.impulse(0.85); ahogeSpring.impulse(4.2);
     burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.55);
   } else if (mode === 'shy') {
-    setExpression('shy', 0); blushTarget = 1.0; headTiltSpring.impulse(0.25);
+    setExpression('shy', 0); blushTarget = 1.0; headTiltSpring.impulse(0.22);
   } else if (mode === 'doze') {
-    setExpression('sleepy', 0); blushTarget = 0.15;
+    setExpression('sleepy', 0); blushTarget = 0.38;
   } else if (mode === 'sit') {
-    setExpression('happy', 0); blushTarget = 0.45;
+    setExpression('happy', 0); blushTarget = 0.58;
     if (playground.enabled) playground.triggerSitNow();
   } else {
-    setExpression('relaxed', 0); blushTarget = 0.0;
+    setExpression('relaxed', 0);
     if (playground.state === 'SIT') playground.state = 'IDLE';
   }
 }
@@ -1126,6 +1164,35 @@ let blinkProgress = -1;
 let currentBlink = 0;
 let sprintTurnSmooth = 0;
 
+// Integrated phase accumulators & smoothed transition channels (prevents all hard pose snaps!)
+let walkPhase = 0;
+let sprintPhase = 0;
+let sitKickPhase = 0;
+let lastMouseMoveAt = 0;
+let saccadeTargetX = 0;
+let saccadeTargetY = 0;
+let saccadeSmoothX = 0;
+let saccadeSmoothY = 0;
+let nextSaccadeAt = 2.2;
+const poseSmooth = {
+  sitDrop: 0,
+  hopY: 0,
+  legLStride: 0,
+  legRStride: 0,
+  legLLift: 0,
+  legRLift: 0,
+  legLScale: 1,
+  legRScale: 1,
+  legLScaleY: 1,
+  legRScaleY: 1,
+  armLStretch: 1,
+  armRStretch: 1,
+  modeTurnYaw: 0,
+  modeBodyX: 0,
+  modeBodyZ: 0,
+  modeTilt: 0,
+};
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1142,13 +1209,34 @@ function animate() {
   camera.position.set(camState.x, camState.y, camState.z);
   camera.lookAt(camState.x, camState.y, 0);
 
-  // Staggered mouse tracking: Eyes -> Head -> Body
-  const activeMouse = mouseTrackEnabled ? mouseRaw : new THREE.Vector2(0, 0);
+  // Staggered mouse tracking + subtle lifelike idle micro-saccades when mouse rests
+  if (Math.hypot(mouseRaw.x - eyeSmooth.x, mouseRaw.y - eyeSmooth.y) > 0.08) {
+    lastMouseMoveAt = t;
+  }
+  const mouseIdle = (t - lastMouseMoveAt) > 2.4 && mouseTrackEnabled && !pickedUp && !bodyPull.activePart;
+  if (mouseIdle && t >= nextSaccadeAt) {
+    saccadeTargetX = (Math.random() - 0.5) * 0.28;
+    saccadeTargetY = (Math.random() - 0.5) * 0.14;
+    nextSaccadeAt = t + 1.8 + Math.random() * 2.6;
+  } else if (!mouseIdle) {
+    saccadeTargetX = 0;
+    saccadeTargetY = 0;
+  }
+  const sacLerp = 1.0 - Math.exp(-7.5 * dt);
+  saccadeSmoothX += (saccadeTargetX - saccadeSmoothX) * sacLerp;
+  saccadeSmoothY += (saccadeTargetY - saccadeSmoothY) * sacLerp;
+
+  const activeMouse = mouseTrackEnabled
+    ? new THREE.Vector2(
+        THREE.MathUtils.clamp(mouseRaw.x + saccadeSmoothX, -1, 1),
+        THREE.MathUtils.clamp(mouseRaw.y + saccadeSmoothY, -1, 1),
+      )
+    : new THREE.Vector2(saccadeSmoothX * 0.6, saccadeSmoothY * 0.6);
   eyePrev.copy(eyeSmooth);
   headPrev.copy(headSmooth);
-  eyeSmooth.lerp(activeMouse, Math.min(1, dt * 14.0));
-  headSmooth.lerp(activeMouse, Math.min(1, dt * 8.2));
-  bodySmooth.lerp(activeMouse, Math.min(1, dt * 4.6));
+  eyeSmooth.lerp(activeMouse, 1.0 - Math.exp(-15.0 * dt));
+  headSmooth.lerp(activeMouse, 1.0 - Math.exp(-8.5 * dt));
+  bodySmooth.lerp(activeMouse, 1.0 - Math.exp(-4.8 * dt));
 
   const invDt = 1 / Math.max(dt, 0.008);
   const evx = (eyeSmooth.x - eyePrev.x) * invDt;
@@ -1200,14 +1288,16 @@ function animate() {
     }
   }
 
-  // Baseline pose channels
+  // Baseline pose channels (layered organic breathing with soft shoulder & wrist phase lag)
+  const breath = Math.sin(t * 2.15) * 0.72 + Math.sin(t * 4.30 + 0.5) * 0.28;
+  const breathLag = Math.sin(t * 2.15 - 0.55);
   let hopY = 0, sitDropY = 0, legFaceSign = 1;
-  let armLBaseRot = Math.sin(t * 2.15) * 0.06;
-  let armRBaseRot = -Math.sin(t * 2.15) * 0.06;
-  let elbowLTarget = 0.06 + Math.sin(t * 2.15) * 0.04;
-  let elbowRTarget = 0.06 - Math.sin(t * 2.15) * 0.04;
-  let wristLTarget = Math.sin(t * 2.15 - 0.5) * 0.05;
-  let wristRTarget = -Math.sin(t * 2.15 - 0.5) * 0.05;
+  let armLBaseRot = breathLag * 0.055;
+  let armRBaseRot = -breathLag * 0.055;
+  let elbowLTarget = 0.065 + breathLag * 0.038;
+  let elbowRTarget = 0.065 - breathLag * 0.038;
+  let wristLTarget = Math.sin(t * 2.15 - 1.0) * 0.048;
+  let wristRTarget = -Math.sin(t * 2.15 - 1.0) * 0.048;
   let useWaveArmL = false, useWaveArmR = false;
   let waveHandLRot = 0.34, waveHandRRot = -0.34;
   let legLMode = 'stand', legRMode = 'stand';
@@ -1288,57 +1378,61 @@ function animate() {
   } else if (activeMode === 'sit' || (pgState && pgState.state === 'SIT')) {
     forceUngrounded = true;
     sitDropY = -0.22;
-    const kick = Math.sin(t * 3.4);
+    sitKickPhase += dt * 3.2;
+    const kick = Math.sin(debugTimeOverride !== null ? t * 3.2 : sitKickPhase);
     legLMode = legRMode = 'sit';
-    legLScaleY = 0.94 + kick * 0.08;
-    legRScaleY = 0.94 - kick * 0.08;
+    legLScaleY = 0.94 + kick * 0.075;
+    legRScaleY = 0.94 - kick * 0.075;
     legLRot = -0.045 + kick * 0.055;
     legRRot =  0.045 + kick * 0.055;
     legLStrideX =  3 * PX;
     legRStrideX = -3 * PX;
     legLLift = 0.018 + Math.max(0, kick) * 0.022;
     legRLift = 0.018 + Math.max(0, -kick) * 0.022;
-    armLBaseRot =  0.15 + Math.sin(t * 2.0) * 0.04;
-    armRBaseRot = -0.15 - Math.sin(t * 2.0) * 0.04;
+    armLBaseRot =  0.15 + breathLag * 0.04;
+    armRBaseRot = -0.15 - breathLag * 0.04;
     elbowLTarget = elbowRTarget = 0.30;
     wristLTarget = 0.10; wristRTarget = -0.10;
-    squishSpring.target = (0.06 + Math.sin(t * 2.2) * 0.03) * bounceScale;
-    modeTilt = Math.sin(t * 1.45) * 0.05;
-    modeBodyZ = Math.sin(t * 1.45) * 0.12;
+    squishSpring.target = (0.055 + breath * 0.028) * bounceScale;
+    modeTilt = Math.sin(t * 1.35) * 0.048;
+    modeBodyZ = Math.sin(t * 1.35) * 0.11;
   } else if (pgState && pgState.state === 'WALK') {
     forceUngrounded = true;
     const f = pgState.facing;
     legFaceSign = f;
-    const wPh = t * 6.2;
+    const spdNorm = THREE.MathUtils.clamp(Math.abs(pgState.vx) / 1.32, 0.25, 1.5);
+    walkPhase += dt * (2.2 + spdNorm * 4.2);
+    const wPh = debugTimeOverride !== null ? t * 6.2 : walkPhase;
     const sL = Math.sin(wPh), cL = Math.cos(wPh);
     const sR = -sL, cR = -cL;
     const bob = Math.abs(cL);
-    hopY = bob * 0.044 * bounceScale;
-    squishSpring.target = (0.07 - bob * 0.13) * bounceScale;
+    const amp = Math.min(1.0, spdNorm);
+    hopY = bob * 0.042 * amp * bounceScale;
+    squishSpring.target = (0.06 - bob * 0.12 * amp) * bounceScale;
 
     legLMode = cL > 0.18 ? 'walk_lift' : 'walk_step';
     legRMode = cR > 0.18 ? 'walk_lift' : 'walk_step';
-    legLRot = f * (legLMode === 'walk_lift' ? 0.04 + sL * 0.26 : sL * 0.34);
-    legRRot = f * (legRMode === 'walk_lift' ? 0.04 + sR * 0.26 : sR * 0.34);
-    legLLift = Math.max(0, cL) * 0.036;
-    legRLift = Math.max(0, cR) * 0.036;
-    legLStrideX =  20 * PX + f * sL * 0.030;
-    legRStrideX = -20 * PX + f * sR * 0.030;
+    legLRot = f * amp * (legLMode === 'walk_lift' ? 0.04 + sL * 0.26 : sL * 0.34);
+    legRRot = f * amp * (legRMode === 'walk_lift' ? 0.04 + sR * 0.26 : sR * 0.34);
+    legLLift = Math.max(0, cL) * 0.036 * amp;
+    legRLift = Math.max(0, cR) * 0.036 * amp;
+    legLStrideX =  20 * PX + f * sL * 0.030 * amp;
+    legRStrideX = -20 * PX + f * sR * 0.030 * amp;
     legLScale = f > 0 ? 1.02 : 0.94;
     legRScale = f > 0 ? 0.94 : 1.02;
     legLOrder = f > 0 ? 2 : 1;
     legROrder = f > 0 ? 1 : 2;
 
-    armLBaseRot = -0.10 - f * sL * 0.40;
-    armRBaseRot =  0.10 - f * sR * 0.36;
-    elbowLTarget = 0.24 + Math.max(0, -sL) * 0.30;
-    elbowRTarget = 0.24 + Math.max(0, -sR) * 0.30;
-    wristLTarget = -f * sL * 0.16;
-    wristRTarget = -f * sR * 0.16;
-    modeTurnYaw = f * (0.48 + sL * 0.08);
-    modeBodyX = f * (0.18 + sL * 0.12);
-    modeBodyZ = f * (0.12 + sL * 0.10);
-    modeTilt = -f * (0.04 + sL * 0.045);
+    armLBaseRot = -0.10 - f * sL * 0.38 * amp;
+    armRBaseRot =  0.10 - f * sR * 0.34 * amp;
+    elbowLTarget = 0.24 + Math.max(0, -sL) * 0.28 * amp;
+    elbowRTarget = 0.24 + Math.max(0, -sR) * 0.28 * amp;
+    wristLTarget = -f * sL * 0.16 * amp;
+    wristRTarget = -f * sR * 0.16 * amp;
+    modeTurnYaw = f * (0.44 + sL * 0.07) * amp;
+    modeBodyX = f * (0.16 + sL * 0.10) * amp;
+    modeBodyZ = f * (0.11 + sL * 0.09) * amp;
+    modeTilt = -f * (0.038 + sL * 0.042) * amp;
   } else if (activeMode === 'hop') {
     const ph = (t * 2.6) % 1.0;
     const air = Math.sin(ph * Math.PI);
@@ -1499,25 +1593,44 @@ function animate() {
     modeTurnDeg = sprintTurnSmooth;
   }
 
+  // Smooth exponential pose-channel blending (eliminates all 1-frame sit/walk/mode snaps!)
+  const pLerp = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-13.5 * dt));
+  const pSlow = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-9.5 * dt));
+  poseSmooth.sitDrop += (sitDropY - poseSmooth.sitDrop) * pSlow;
+  poseSmooth.hopY += (hopY - poseSmooth.hopY) * (1.0 - Math.exp(-20.0 * dt));
+  poseSmooth.legLStride += (legLStrideX - poseSmooth.legLStride) * pLerp;
+  poseSmooth.legRStride += (legRStrideX - poseSmooth.legRStride) * pLerp;
+  poseSmooth.legLLift += (legLLift - poseSmooth.legLLift) * pLerp;
+  poseSmooth.legRLift += (legRLift - poseSmooth.legRLift) * pLerp;
+  poseSmooth.legLScale += (legLScale - poseSmooth.legLScale) * pLerp;
+  poseSmooth.legRScale += (legRScale - poseSmooth.legRScale) * pLerp;
+  poseSmooth.legLScaleY += (legLScaleY - poseSmooth.legLScaleY) * pLerp;
+  poseSmooth.legRScaleY += (legRScaleY - poseSmooth.legRScaleY) * pLerp;
+  poseSmooth.armLStretch += (armLStretch - poseSmooth.armLStretch) * pLerp;
+  poseSmooth.armRStretch += (armRStretch - poseSmooth.armRStretch) * pLerp;
+  poseSmooth.modeTurnYaw += (modeTurnYaw - poseSmooth.modeTurnYaw) * pSlow;
+  poseSmooth.modeBodyX += (modeBodyX - poseSmooth.modeBodyX) * pSlow;
+  poseSmooth.modeBodyZ += (modeBodyZ - poseSmooth.modeBodyZ) * pSlow;
+  poseSmooth.modeTilt += (modeTilt - poseSmooth.modeTilt) * pSlow;
+
   // Root placement, tumble tilt & platform-aware studio shadow
   if (pgState) {
-    chibiRoot.position.set(pgState.x, pgState.footY + (0.84 + hopY + sitDropY) * chibiScale, 0);
+    chibiRoot.position.set(pgState.x, pgState.footY + (0.84 + poseSmooth.hopY + poseSmooth.sitDrop) * chibiScale, 0);
     chibiRoot.rotation.z = pgState.tumbleAngle || 0;
     shadowMesh.position.set(pgState.x, pgState.shadowY + 0.005, 0);
     const shScale = Math.max(0.36, 1.0 - pgState.heightAboveShadow * 0.46) * chibiScale * (pgState.state === 'SIT' ? 0.86 : 1.0);
     shadowMesh.scale.set(shScale, shScale, 1);
   } else {
-    chibiRoot.position.set(rx, ry + hopY + sitDropY, 0);
+    chibiRoot.position.set(rx, ry + poseSmooth.hopY + poseSmooth.sitDrop, 0);
     chibiRoot.rotation.z = 0;
     shadowMesh.position.set(rx, -0.84, 0);
-    const shScale = Math.max(0.45, 1.0 - (ry + hopY) * 0.42);
+    const shScale = Math.max(0.45, 1.0 - (ry + poseSmooth.hopY) * 0.42);
     shadowMesh.scale.set(shScale, shScale, 1);
   }
 
   // Step body/hair springs & 360° viewpoint selection
   const sq = squishSpring.step(dt);
   const hSq = headSquishSpring.step(dt);
-  const breath = Math.sin(t * 2.4);
 
   let totalTurnDeg = manualTurnDeg + modeTurnDeg;
   while (totalTurnDeg > 180) totalTurnDeg -= 360;
@@ -1537,15 +1650,16 @@ function animate() {
   sprintGroup.visible = showSideSprint;
 
   const frontDegYaw = THREE.MathUtils.clamp(totalTurnDeg / 50.0, -1.05, 1.05);
-  const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + modeTurnYaw, -1.05, 1.05);
+  const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + poseSmooth.modeTurnYaw, -1.05, 1.05);
 
   if (showFront) {
     const fFrac = Math.min(1.0, absDeg / 56.0);
     hipsBone.scale.set(1.0 - fFrac * fFrac * 0.14, 1.0, 1.0);
   } else if (showSideSprint) {
-    // High-energy articulated 90° anime sprint cycle!
+    // High-energy articulated 90° anime sprint cycle with integrated speed-coupled stride phase!
     const f = pgState.facing >= 0 ? 1 : -1;
-    const spPh = t * 11.8;
+    sprintPhase += dt * (6.8 + Math.abs(pgState.vx) * 2.3);
+    const spPh = debugTimeOverride !== null ? t * 11.8 : sprintPhase;
     const sCycle = Math.sin(spPh);
     const cCycle = Math.cos(spPh);
     const dashBob = Math.abs(Math.sin(spPh)) * 0.042;
@@ -1609,14 +1723,14 @@ function animate() {
     matTurnBack.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
   }
 
-  bodyBendSpring.target = bodySmooth.x * parallaxScale + modeBodyX + (showFront ? frontDegYaw * 0.25 : 0);
+  bodyBendSpring.target = bodySmooth.x * parallaxScale + poseSmooth.modeBodyX + (showFront ? frontDegYaw * 0.25 : 0);
   const bodyX = THREE.MathUtils.clamp(bodyBendSpring.step(dt), -1.35, 1.35);
   const bodyY = THREE.MathUtils.clamp(bodySmooth.y * parallaxScale, -1.2, 1.2);
-  const bodyZ = THREE.MathUtils.clamp(bodyX * 0.65 + modeBodyZ, -1.35, 1.35);
+  const bodyZ = THREE.MathUtils.clamp(bodyX * 0.65 + poseSmooth.modeBodyZ, -1.35, 1.35);
   const angleX = THREE.MathUtils.clamp(headSmooth.x * parallaxScale + turnYaw * 0.96, -1.30, 1.30);
-  const angleY = THREE.MathUtils.clamp(headSmooth.y * parallaxScale, -1.2, 1.2);
+  const angleY = THREE.MathUtils.clamp(headSmooth.y * parallaxScale + breathLag * 0.035, -1.2, 1.2);
 
-  headTiltSpring.target = -angleX * 0.095 + modeTilt;
+  headTiltSpring.target = -angleX * 0.095 + poseSmooth.modeTilt + breathLag * 0.012;
   const headZ = headTiltSpring.step(dt);
   const bangsSway = bangsSpring.step(dt);
   const armLSway = armLSpring.step(dt);
@@ -1640,10 +1754,10 @@ function animate() {
   hipsBone.position.set(hipShiftX, HIPS_BASE_Y + hipShiftY, 0);
   hipsBone.rotation.z = -bodyX * 0.036;
 
-  const jLerp = debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 14.0);
+  const jLerp = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-14.0 * dt));
   legWarpUniforms.uHipShiftX.value = hipShiftX;
   legWarpUniforms.uHipShiftY.value = hipShiftY;
-  legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * (debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 16.0));
+  legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-16.0 * dt)));
 
   meshLegL.visible = legLMode === 'stand';
   walkLegL.stepMesh.visible = legLMode === 'walk_step';
@@ -1658,10 +1772,10 @@ function animate() {
   walkLegR.stepMesh.renderOrder = walkLegR.liftMesh.renderOrder = legROrder;
 
   const turnStanceX = activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
-  legLBone.position.set(LEG_L_BASE.x + legLStrideX + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + legLLift, 0);
-  legRBone.position.set(LEG_R_BASE.x + legRStrideX + turnStanceX * (turnYaw < 0 ? 0.5 : 1.1), LEG_R_BASE.y + legRLift, 0);
-  legLBone.scale.set(legLScale * legFaceSign, legLScale * legLScaleY, 1);
-  legRBone.scale.set(legRScale * legFaceSign, legRScale * legRScaleY, 1);
+  legLBone.position.set(LEG_L_BASE.x + poseSmooth.legLStride + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + poseSmooth.legLLift, 0);
+  legRBone.position.set(LEG_R_BASE.x + poseSmooth.legRStride + turnStanceX * (turnYaw < 0 ? 0.5 : 1.1), LEG_R_BASE.y + poseSmooth.legRLift, 0);
+  legLBone.scale.set(poseSmooth.legLScale * legFaceSign, poseSmooth.legLScale * poseSmooth.legLScaleY, 1);
+  legRBone.scale.set(poseSmooth.legRScale * legFaceSign, poseSmooth.legRScale * poseSmooth.legRScaleY, 1);
   matLegL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.14;
   matLegR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.14;
   legLBone.rotation.z += (legLRot - legLBone.rotation.z) * jLerp;
@@ -1676,12 +1790,12 @@ function animate() {
   torsoWarpUniforms.uBodyZ.value = bodyZ;
   torsoWarpUniforms.uTurnYaw.value = turnYaw;
   torsoWarpUniforms.uBreath.value = breath;
-  torsoBone.rotation.z = -bodyX * 0.068 - modeBodyZ * 0.04;
+  torsoBone.rotation.z = -bodyX * 0.068 - poseSmooth.modeBodyZ * 0.04;
 
   const shLOff = evalTorsoWarpOffset(ARM_L_BASE.x, 0.14, 0.72, bodyX, bodyY, bodyZ, turnYaw, breath);
   const shROff = evalTorsoWarpOffset(ARM_R_BASE.x, 0.86, 0.72, bodyX, bodyY, bodyZ, turnYaw, breath);
-  armLBone.position.set(ARM_L_BASE.x + shLOff.dx + turnYaw * 0.018, ARM_L_BASE.y + shLOff.dy, 0);
-  armRBone.position.set(ARM_R_BASE.x + shROff.dx + turnYaw * 0.018, ARM_R_BASE.y + shROff.dy, 0);
+  armLBone.position.set(ARM_L_BASE.x + shLOff.dx + turnYaw * 0.018, ARM_L_BASE.y + shLOff.dy + breathLag * 0.004, 0);
+  armRBone.position.set(ARM_R_BASE.x + shROff.dx + turnYaw * 0.018, ARM_R_BASE.y + shROff.dy + breathLag * 0.004, 0);
   matArmL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.18;
   matArmR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.18;
 
@@ -1692,8 +1806,8 @@ function animate() {
 
   armLBone.rotation.z += (armLBaseRot + bodyX * 0.13 + armLSway * 0.35 - armLBone.rotation.z) * jLerp;
   armRBone.rotation.z += (armRBaseRot + bodyX * 0.13 + armRSway * 0.35 - armRBone.rotation.z) * jLerp;
-  armLBone.scale.set(1.0 + (armLStretch - 1.0) * 0.35, armLStretch, 1.0);
-  armRBone.scale.set(1.0 + (armRStretch - 1.0) * 0.35, armRStretch, 1.0);
+  armLBone.scale.set(1.0 + (poseSmooth.armLStretch - 1.0) * 0.35, poseSmooth.armLStretch, 1.0);
+  armRBone.scale.set(1.0 + (poseSmooth.armRStretch - 1.0) * 0.35, poseSmooth.armRStretch, 1.0);
   waveArmL.handBone.rotation.z += (waveHandLRot - waveArmL.handBone.rotation.z) * jLerp;
   waveArmR.handBone.rotation.z += (waveHandRRot - waveArmR.handBone.rotation.z) * jLerp;
   matArmL.uniforms.uElbowBend.value += (elbowLTarget - matArmL.uniforms.uElbowBend.value) * jLerp;
@@ -1717,10 +1831,30 @@ function animate() {
   headWarpUniforms.uTime.value = t;
   headWarpUniforms.uCheekPullL.value.set(pCheekL.x, pCheekL.y);
   headWarpUniforms.uCheekPullR.value.set(pCheekR.x, pCheekR.y);
-  const effBlushTarget = extraBlushEnabled ? Math.max(blushTarget, 0.85) : blushTarget;
-  headWarpUniforms.uBlush.value += (effBlushTarget - headWarpUniforms.uBlush.value) * Math.min(1, dt * 5.5);
 
-  // Facial features & 14 expression interpolation
+  // Facial features & 14 expression interpolation (with per-expression blush styles, cheek puff & forehead gloom!)
+  const cfg = EXPR_CFG[targetExpr];
+  const eLerp = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-13.5 * dt));
+  const bLerp = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-6.2 * dt));
+  for (const ch of [
+    'openL', 'openR', 'happy', 'star', 'squint', 'dizzy', 'hearts', 'teary', 'sleepyEye',
+    'fxPuff', 'fxZzz', 'fxHearts', 'fxSparkles',
+    'browLift', 'browTiltL', 'browTiltR', 'pupil',
+    'blushBridge', 'blushHatch', 'blushWarm', 'cheekPuff', 'gloom',
+  ]) {
+    exprState[ch] += (cfg[ch] - exprState[ch]) * (ch.startsWith('blush') || ch === 'gloom' ? bLerp : eLerp);
+  }
+  const sweatGoal = Math.max(cfg.sweat, bodyPull.activePart && (bodyPull.activePart.startsWith('cheek') || bodyPull.activePart.startsWith('arm')) ? 1.0 : 0.0);
+  exprState.sweat += (sweatGoal - exprState.sweat) * eLerp;
+
+  const effBlushTarget = extraBlushEnabled ? Math.max(blushTarget, 0.90) : blushTarget;
+  headWarpUniforms.uBlush.value += (effBlushTarget - headWarpUniforms.uBlush.value) * bLerp;
+  headWarpUniforms.uBlushBridge.value = extraBlushEnabled ? Math.max(exprState.blushBridge, 0.72) : exprState.blushBridge;
+  headWarpUniforms.uBlushHatch.value = extraBlushEnabled ? Math.max(exprState.blushHatch, 0.75) : exprState.blushHatch;
+  headWarpUniforms.uBlushWarm.value = extraBlushEnabled ? exprState.blushWarm * 0.25 : exprState.blushWarm;
+  headWarpUniforms.uCheekPuff.value = exprState.cheekPuff;
+  headWarpUniforms.uGloom.value = exprState.gloom;
+
   const eyeParX = angleX * 0.032;
   const eyeParY = angleY * 0.024;
   const eyeLScaleX = THREE.MathUtils.clamp(1.0 + angleX * 0.065 - Math.max(0, -angleX) * 0.075, 0.84, 1.06);
@@ -1730,25 +1864,20 @@ function animate() {
   eyeL.grp.scale.set(eyeLScaleX, 1.0, 1.0);
   eyeR.grp.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  const cfg = EXPR_CFG[targetExpr];
-  const eLerp = debugTimeOverride !== null ? 1.0 : Math.min(1, dt * 15.0);
-  for (const ch of ['openL', 'openR', 'happy', 'star', 'squint', 'dizzy', 'hearts', 'teary', 'browLift', 'browTiltL', 'browTiltR', 'pupil']) {
-    exprState[ch] += (cfg[ch] - exprState[ch]) * eLerp;
-  }
-  const sweatGoal = Math.max(cfg.sweat, bodyPull.activePart && (bodyPull.activePart.startsWith('cheek') || bodyPull.activePart.startsWith('arm')) ? 1.0 : 0.0);
-  exprState.sweat += (sweatGoal - exprState.sweat) * eLerp;
-
   const browParX = angleX * 0.034;
   const browParY = angleY * 0.028 + exprState.browLift * 0.016;
-  browLGroup.position.set(fpBrowL.x + browParX, fpBrowL.y + browParY + (1.0 - exprState.openL) * (1.0 - exprState.happy) * -0.008, 0);
-  browRGroup.position.set(fpBrowR.x + browParX, fpBrowR.y + browParY + (1.0 - exprState.openR) * (1.0 - exprState.happy) * -0.008, 0);
+  browLGroup.position.set(fpBrowL.x + browParX, fpBrowL.y + browParY + (1.0 - exprState.openL) * (1.0 - exprState.happy) * -0.006, 0);
+  browRGroup.position.set(fpBrowR.x + browParX, fpBrowR.y + browParY + (1.0 - exprState.openR) * (1.0 - exprState.happy) * -0.006, 0);
   browLGroup.rotation.z = exprState.browTiltL;
   browRGroup.rotation.z = exprState.browTiltR;
   browLGroup.scale.set(eyeLScaleX, 1.0, 1.0);
   browRGroup.scale.set(eyeRScaleX, 1.0, 1.0);
 
-  mouthGroup.position.set(fpMouth.x + angleX * 0.038, fpMouth.y + angleY * 0.022, 0);
-  mouthGroup.scale.set(1.0 - Math.abs(angleX) * 0.05, 1.0 + breath * 0.025, 1.0);
+  // Subtle trembling on panic/dizzy wobble mouth & gentle puff pulse on pouty mouth
+  const mouthShiverX = (cfg.mouth === 'wobble' ? Math.sin(t * 38.0) * 0.0028 : 0);
+  const puffBreath = exprState.cheekPuff * (0.04 + breath * 0.025);
+  mouthGroup.position.set(fpMouth.x + angleX * 0.038 + mouthShiverX, fpMouth.y + angleY * 0.022 - exprState.cheekPuff * 0.004, 0);
+  mouthGroup.scale.set(1.0 - Math.abs(angleX) * 0.05 + puffBreath, 1.0 + breath * 0.025 + puffBreath * 0.5, 1.0);
   Object.entries(mouthMats).forEach(([k, mat]) => {
     mat.uniforms.uOpacity.value += ((k === cfg.mouth ? 1.0 : 0.0) - mat.uniforms.uOpacity.value) * eLerp;
   });
@@ -1757,32 +1886,39 @@ function animate() {
     revertTimer -= dt;
     if (revertTimer <= 0 && !pickedUp && !bodyPull.activePart && activeMode === 'idle') {
       setExpression('relaxed', 0);
-      blushTarget = 0.0;
     }
   }
   if (autoBlinkEnabled && blinkProgress < 0 && t >= nextBlinkAt) blinkProgress = 0;
   if (blinkProgress >= 0) {
-    blinkProgress += dt / 0.145;
+    blinkProgress += dt / 0.175;
     if (blinkProgress >= 1.0) {
       blinkProgress = -1;
       currentBlink = 0;
       eyeShineSpringY.impulse(0.14 * bounceScale);
-      nextBlinkAt = t + (Math.random() < 0.22 ? 0.22 : 2.6 + Math.random() * 2.3);
+      nextBlinkAt = t + (Math.random() < 0.22 ? 0.24 : 2.6 + Math.random() * 2.4);
+    } else if (blinkProgress < 0.34) {
+      // Natural fast eyelid close
+      currentBlink = Math.pow(blinkProgress / 0.34, 0.78);
+    } else if (blinkProgress < 0.48) {
+      // Soft closed hold
+      currentBlink = 1.0;
     } else {
-      currentBlink = Math.sin(blinkProgress * Math.PI);
+      // Graceful slow ease-out eyelid open
+      const u = (blinkProgress - 0.48) / 0.52;
+      currentBlink = Math.cos(u * Math.PI * 0.5);
     }
   }
   const effectiveBlink = debugBlinkOverride !== null ? debugBlinkOverride : currentBlink;
 
   const shJigX = THREE.MathUtils.clamp(eyeShineSpringX.step(dt), -0.025, 0.025);
   const shJigY = THREE.MathUtils.clamp(eyeShineSpringY.step(dt), -0.025, 0.025);
-  const pupilScale = exprState.pupil + Math.sin(t * 2.4) * 0.02 + headWarpUniforms.uBlush.value * 0.05;
+  const pupilScale = exprState.pupil + Math.sin(t * 2.15) * 0.022 + headWarpUniforms.uBlush.value * 0.045;
   const gx = THREE.MathUtils.clamp(eyeSmooth.x * 0.95 + turnYaw * 0.45, -1, 1);
   const gy = THREE.MathUtils.clamp(eyeSmooth.y * 0.85 + (activeMode === 'shy' ? -0.35 : 0.0), -1, 1);
 
-  const comicEyeMix = Math.min(1.0, exprState.squint + exprState.dizzy);
+  const comicEyeMix = Math.min(1.0, exprState.squint + exprState.dizzy + exprState.sleepyEye);
   const openBaseOpacity = Math.max(0.0, 1.0 - comicEyeMix);
-  const hPulse = 1.0 + Math.sin(t * 7.5) * 0.08;
+  const hPulse = 1.0 + Math.sin(t * 6.8) * 0.08;
   const tearShiver = Math.sin(t * 14.0) * 0.003;
 
   for (const [eye, openCh, sign] of [[eyeL, exprState.openL, 1], [eyeR, exprState.openR, -1]]) {
@@ -1799,6 +1935,9 @@ function animate() {
     eye.dizzyMat.uniforms.uOpacity.value = exprState.dizzy;
     eye.dizzyMesh.rotation.z = t * 4.5 * sign;
 
+    eye.sleepyMat.uniforms.uOpacity.value = exprState.sleepyEye;
+    eye.sleepyMesh.position.set(0.0, -0.006 - breath * 0.003, 0);
+
     eye.heartMat.uniforms.uOpacity.value = exprState.hearts * openBaseOpacity * Math.min(1.0, openVal * 2.0);
     eye.heartMesh.scale.set(hPulse, hPulse, 1);
     eye.heartMesh.position.set(0.014 * sign + gx * 0.022, -0.006 + gy * 0.016, 0);
@@ -1807,8 +1946,29 @@ function animate() {
     eye.tearMesh.position.set(-0.018 * sign, -0.044 + tearShiver * sign, 0);
   }
 
+  // Animated Google Flow Studio Comic FX Overlays
   matSweatdrop.uniforms.uOpacity.value = exprState.sweat;
   sweatdropMesh.position.set(0.245 + angleX * 0.025, 0.445 + angleY * 0.015 - ((t * 0.035) % 0.028), 0);
+
+  const puffPhase = (t * 1.45) % 1.0;
+  matFxPuff.uniforms.uOpacity.value = exprState.fxPuff * (0.90 + 0.10 * Math.sin(t * 4.2));
+  fxPuffMesh.position.set(0.365 + angleX * 0.02 + puffPhase * 0.032, 0.085 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
+  fxPuffMesh.scale.setScalar(0.92 + Math.sin(t * 4.2) * 0.08);
+
+  const zFloat = Math.sin(t * 1.9);
+  matFxZzz.uniforms.uOpacity.value = exprState.fxZzz * (0.88 + 0.12 * Math.sin(t * 2.1));
+  fxZzzMesh.position.set(0.43 + angleX * 0.015 + zFloat * 0.014, 0.62 + angleY * 0.01 + ((t * 0.04) % 0.055), 0);
+  fxZzzMesh.rotation.z = zFloat * 0.06;
+
+  const hBob = Math.sin(t * 3.4);
+  matFxHearts.uniforms.uOpacity.value = exprState.fxHearts * (0.92 + 0.08 * Math.sin(t * 4.5));
+  fxHeartsMesh.position.set(-0.44 + angleX * 0.018, 0.63 + angleY * 0.015 + hBob * 0.024, 0);
+  fxHeartsMesh.scale.setScalar(0.95 + Math.sin(t * 5.2) * 0.07);
+
+  const sTwinkle = Math.sin(t * 5.6);
+  matFxSparkles.uniforms.uOpacity.value = exprState.fxSparkles * (0.86 + 0.14 * sTwinkle);
+  fxSparklesMesh.position.set(0.44 + angleX * 0.018, 0.62 + angleY * 0.015 + Math.sin(t * 2.9) * 0.018, 0);
+  fxSparklesMesh.scale.setScalar(0.93 + sTwinkle * 0.09);
 
   // Ahoge & anchored curved twin-tails
   const ahPullMag = Math.hypot(pAhoge.x, pAhoge.y);
