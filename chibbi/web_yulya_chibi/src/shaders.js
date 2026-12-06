@@ -139,6 +139,7 @@ export function createRigShaders(renderer) {
       uniforms: {
         uTex: { value: loadTex(url) },
         uOpacity: { value: 1.0 },
+        uTint: { value: 1.0 },
         ...extraUniforms,
       },
       vertexShader: `
@@ -150,13 +151,13 @@ export function createRigShaders(renderer) {
       `,
       fragmentShader: `
         uniform sampler2D uTex;
-        uniform float uOpacity;
+        uniform float uOpacity, uTint;
         varying vec2 vUv;
         void main() {
           vec4 c = texture2D(uTex, vUv);
           c.a *= uOpacity;
           if (c.a < 0.01) discard;
-          gl_FragColor = c;
+          gl_FragColor = vec4(c.rgb * uTint, c.a);
           #include <colorspace_fragment>
         }
       `,

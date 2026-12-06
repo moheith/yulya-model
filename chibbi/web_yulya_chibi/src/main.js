@@ -106,9 +106,39 @@ const {
 } = shaders;
 
 // ---------------------------------------------------------------------------
-// 2. HIERARCHICAL 15-LAYER LIVE2D BONE RIG & 360° LIVING TURNAROUND
+// 2. HIERARCHICAL LIVE2D BONE RIG & 8-ANGLE 360° LIVING TURNAROUND
 // ---------------------------------------------------------------------------
 const PX = 0.003125;
+
+/** Canonical back-to-front draw order across every body bone, garment, face & FX layer. */
+const Z = {
+  SHADOW:        0,  // Studio floor contact shadow beneath boots
+  TAILS:         1,  // Giant twin-tails behind boots, legs, arms, torso & head
+  LEG_BACK:      2,  // Far leg behind near leg during 3/4 walk
+  LEG_FRONT:     3,  // Near leg (both tucked beneath hoodie hem)
+  ARM_BACK:      4,  // Resting sleeves & far walking/waving sleeve behind hoodie
+  WAVE_HAND:     5,  // Open palm inside waving sleeve cuff
+  WAVE_CUFF:     6,  // Ribbed cuff overlapping waving wrist
+  TORSO:         7,  // Main purple hoodie torso (overlaps thighs & back arms)
+  NECK_BRIDGE:   8,  // Connected collarbone & upper neck bridge
+  ARM_NEAR:      9,  // Near walking sleeve in front of torso, tucked UNDER hood collar
+  COLLAR_FRONT: 10,  // Draped front hoodie collar overlapping neck & near shoulder cap
+  FACE_BASE:    11,  // Bare head, jawline, cheek pinch/puff & expression blush shader
+  EYES:         12,  // 5-layer eyes, squint, dizzy, sleepy lashes & heart irises
+  EYE_OVERLAY:  13,  // Shimmering tear droplets & eyebrows
+  MOUTH:        14,  // All 8 expressive mouths
+  FRONT_BANGS:  15,  // Parallax lavender front bangs draping over brows & forehead
+  AHOGE:        16,  // Bouncing crown ahoge
+  FX:           17,  // Sweatdrop, pout puff, floating zZz, hearts & sparkles
+  SPARKLES:     18,  // Interactive burst star particles
+  SPRINT_ARM_B:  3,
+  SPRINT_LEG_B:  4,
+  SPRINT_LEG_F:  5,
+  SPRINT_BODY:   6,
+  SPRINT_ARM_F:  7,
+  TURN_BACK:     6,
+  TURN_FRONT:    7,
+};
 
 // Canonical normalized face feature anchors (matches `part_face_base.png`)
 const FEAT = {
@@ -138,7 +168,7 @@ const shadowMesh = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthTest: false, depthWrite: false }),
 );
 shadowMesh.position.set(0, -0.84, 0);
-shadowMesh.renderOrder = 0;
+shadowMesh.renderOrder = Z.SHADOW;
 scene.add(shadowMesh);
 
 // Ground pivot at boots sole (-0.84)
@@ -152,41 +182,49 @@ const hipsBone = new THREE.Group();
 hipsBone.position.set(0, HIPS_BASE_Y, 0);
 groundPivot.add(hipsBone);
 
-// Legs (canonical standing warp legs + Google Flow 2K 4-phase walk legs + dedicated chunky sitting legs)
+// Legs (canonical standing warp legs + 1:1 boot-matched 4-phase walk legs + sitting legs)
 const legW = 76 * PX;
 const legH = legW * (545 / 276);
 const LEG_L_BASE = { x: -42 * PX, y: -24 * PX };
 const LEG_R_BASE = { x:  42 * PX, y: -24 * PX };
-const walkContactH = legH * 1.01, walkContactW = walkContactH * 0.4343;
-const walkPassingH = legH * 0.96, walkPassingW = walkPassingH * 0.5448;
-const walkPushH    = legH * 1.01, walkPushW    = walkPushH    * 0.4386;
+const walkContactH = legH * 0.96, walkContactW = walkContactH * 0.4343;
+const walkPassingH = legH * 0.89, walkPassingW = walkPassingH * 0.5448;
+const walkPushH    = legH * 0.96, walkPushW    = walkPushH    * 0.4386;
 const sitLegH      = legH * 0.95, sitLegW      = sitLegH      * (248 / 616);
 
 function buildLegAttachments(side) {
-  const contactMesh = new THREE.Mesh(makePivotedGeo(walkContactW, walkContactH, 0.3454, 0.1113), makeSpriteMat('/rig_parts/part_leg_walk_contact.png'));
-  contactMesh.renderOrder = 2;
+  const matContact = makeSpriteMat('/rig_parts/part_leg_walk_contact.png');
+  const contactMesh = new THREE.Mesh(makePivotedGeo(walkContactW, walkContactH, 0.3454, 0.1113), matContact);
+  contactMesh.renderOrder = Z.LEG_FRONT;
   contactMesh.visible = false;
 
-  const passingMesh = new THREE.Mesh(makePivotedGeo(walkPassingW, walkPassingH, 0.3726, 0.1118), makeSpriteMat('/rig_parts/part_leg_walk_passing.png'));
-  passingMesh.renderOrder = 2;
+  const matPassing = makeSpriteMat('/rig_parts/part_leg_walk_passing.png');
+  const passingMesh = new THREE.Mesh(makePivotedGeo(walkPassingW, walkPassingH, 0.3726, 0.1118), matPassing);
+  passingMesh.renderOrder = Z.LEG_FRONT;
   passingMesh.visible = false;
 
-  const pushMesh = new THREE.Mesh(makePivotedGeo(walkPushW, walkPushH, 0.3909, 0.1113), makeSpriteMat('/rig_parts/part_leg_walk_push.png'));
-  pushMesh.renderOrder = 2;
+  const matPush = makeSpriteMat('/rig_parts/part_leg_walk_push.png');
+  const pushMesh = new THREE.Mesh(makePivotedGeo(walkPushW, walkPushH, 0.3909, 0.1113), matPush);
+  pushMesh.renderOrder = Z.LEG_FRONT;
   pushMesh.visible = false;
 
   const sitMesh = new THREE.Mesh(makePivotedGeo(sitLegW, sitLegH, 0.50, 0.15), makeSpriteMat(`/rig_parts/part_leg_sit_${side}.png`));
-  sitMesh.renderOrder = 2;
+  sitMesh.renderOrder = Z.LEG_FRONT;
   sitMesh.visible = false;
 
-  return { contactMesh, passingMesh, pushMesh, sitMesh };
+  const setTint = (v) => {
+    matContact.uniforms.uTint.value = v;
+    matPassing.uniforms.uTint.value = v;
+    matPush.uniforms.uTint.value = v;
+  };
+  return { contactMesh, passingMesh, pushMesh, sitMesh, setTint };
 }
 
 const matLegL = makeLegWarpMat('/rig_parts/part_leg_l.png', -1, legH);
 const legLBone = new THREE.Group();
 legLBone.position.set(LEG_L_BASE.x, LEG_L_BASE.y, 0);
 const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), matLegL);
-meshLegL.renderOrder = 2;
+meshLegL.renderOrder = Z.LEG_FRONT;
 const walkLegL = buildLegAttachments('l');
 legLBone.add(meshLegL, walkLegL.contactMesh, walkLegL.passingMesh, walkLegL.pushMesh, walkLegL.sitMesh);
 hipsBone.add(legLBone);
@@ -195,7 +233,7 @@ const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
 const legRBone = new THREE.Group();
 legRBone.position.set(LEG_R_BASE.x, LEG_R_BASE.y, 0);
 const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), matLegR);
-meshLegR.renderOrder = 2;
+meshLegR.renderOrder = Z.LEG_FRONT;
 const walkLegR = buildLegAttachments('r');
 legRBone.add(meshLegR, walkLegR.contactMesh, walkLegR.passingMesh, walkLegR.pushMesh, walkLegR.sitMesh);
 hipsBone.add(legRBone);
@@ -207,15 +245,15 @@ const torsoBone = new THREE.Group();
 torsoBone.position.set(0, 52 * PX, 0);
 
 const meshTorso = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeTorsoWarpMat('/rig_parts/part_torso.png'));
-meshTorso.renderOrder = 6;
+meshTorso.renderOrder = Z.TORSO;
 const meshNeckBridge = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeNeckBridgeMat('/rig_parts/part_neck_body_bridge.png'));
-meshNeckBridge.renderOrder = 7;
+meshNeckBridge.renderOrder = Z.NECK_BRIDGE;
 const meshCollarFront = new THREE.Mesh(makePivotedGeo(torsoW, torsoH, 0.50, 0.50, 24, 32), makeTorsoWarpMat('/rig_parts/part_collar_front.png'));
-meshCollarFront.renderOrder = 8;
+meshCollarFront.renderOrder = Z.COLLAR_FRONT;
 torsoBone.add(meshTorso, meshNeckBridge, meshCollarFront);
 hipsBone.add(torsoBone);
 
-// Arms (resting dual-joint warp sleeves + bent waving sleeve / open palm swap attachments)
+// Arms (resting dual-joint warp sleeves + curved walking sleeves + waving sleeve / open palm)
 const armW = 118 * PX;
 const armH = armW * (471 / 480);
 const armLen = armW * 1.04;
@@ -235,16 +273,16 @@ function buildWaveArmAttachment(sideSign) {
   grp.visible = false;
 
   const slvMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave.png`));
-  slvMesh.renderOrder = 3;
+  slvMesh.renderOrder = Z.ARM_BACK;
 
   const handBone = new THREE.Group();
   handBone.position.set((sockU - pivU) * waveSlvW, (pivV - sockV) * waveSlvH, 0);
   const handMesh = new THREE.Mesh(makePivotedGeo(waveHandW, waveHandH, 0.50, 0.84), makeSpriteMat(`/rig_parts/part_hand_${s}_wave.png`));
-  handMesh.renderOrder = 4;
+  handMesh.renderOrder = Z.WAVE_HAND;
   handBone.add(handMesh);
 
   const cuffMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave_cuff.png`));
-  cuffMesh.renderOrder = 5;
+  cuffMesh.renderOrder = Z.WAVE_CUFF;
 
   grp.add(slvMesh, handBone, cuffMesh);
   return { grp, handBone };
@@ -254,10 +292,12 @@ const matArmL = makeArmWarpMat('/rig_parts/part_arm_l.png', -1.0, armLen);
 const armLBone = new THREE.Group();
 armLBone.position.set(ARM_L_BASE.x, ARM_L_BASE.y, 0);
 const meshArmL = new THREE.Mesh(makePivotedGeo(armW, armH, 0.82, 0.18, 20, 20), matArmL);
-meshArmL.renderOrder = 3;
-const walkArmH = armH * 1.06, walkArmW = walkArmH * 0.6111;
-const walkArmL = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.1146), makeSpriteMat('/rig_parts/part_arm_walk.png'));
-walkArmL.renderOrder = 3;
+meshArmL.renderOrder = Z.ARM_BACK;
+const walkArmH = armH * 0.95, walkArmW = walkArmH * 0.6111;
+const matWalkArmL = makeSpriteMat('/rig_parts/part_arm_walk.png');
+const walkArmL = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.165), matWalkArmL);
+walkArmL.position.set(0, -4 * PX, 0);
+walkArmL.renderOrder = Z.ARM_NEAR;
 walkArmL.visible = false;
 const waveArmL = buildWaveArmAttachment(-1);
 armLBone.add(meshArmL, walkArmL, waveArmL.grp);
@@ -267,9 +307,11 @@ const matArmR = makeArmWarpMat('/rig_parts/part_arm_r.png', 1.0, armLen);
 const armRBone = new THREE.Group();
 armRBone.position.set(ARM_R_BASE.x, ARM_R_BASE.y, 0);
 const meshArmR = new THREE.Mesh(makePivotedGeo(armW, armH, 0.18, 0.18, 20, 20), matArmR);
-meshArmR.renderOrder = 3;
-const walkArmR = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.1146), makeSpriteMat('/rig_parts/part_arm_walk.png'));
-walkArmR.renderOrder = 3;
+meshArmR.renderOrder = Z.ARM_BACK;
+const matWalkArmR = makeSpriteMat('/rig_parts/part_arm_walk.png');
+const walkArmR = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.165), matWalkArmR);
+walkArmR.position.set(0, -4 * PX, 0);
+walkArmR.renderOrder = Z.ARM_BACK;
 walkArmR.visible = false;
 const waveArmR = buildWaveArmAttachment(1);
 armRBone.add(meshArmR, walkArmR, waveArmR.grp);
@@ -284,7 +326,7 @@ headBone.position.set(0, HEAD_BASE_Y, 0);
 torsoBone.add(headBone);
 
 const meshFaceBase = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), makeFaceBaseMat('/rig_parts/part_face_base.png'));
-meshFaceBase.renderOrder = 9;
+meshFaceBase.renderOrder = Z.FACE_BASE;
 headBone.add(meshFaceBase);
 
 function featPos(f) {
@@ -303,37 +345,37 @@ function buildEyeRig(side, fp) {
 
   const eyeMat = makeLive2DEyeMat(side);
   const eyeMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.w, fp.h), eyeMat);
-  eyeMesh.renderOrder = 10;
+  eyeMesh.renderOrder = Z.EYES;
 
   const squintMat = makeSpriteMat(`/rig_parts/feat_eye_squint_${side}.png`);
   squintMat.uniforms.uOpacity.value = 0.0;
   const squintMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.w * 0.88, fp.h * 0.96), squintMat);
   squintMesh.position.set(0.004 * s, -0.004, 0);
-  squintMesh.renderOrder = 10;
+  squintMesh.renderOrder = Z.EYES;
 
   const dizzyMat = makeSpriteMat('/rig_parts/feat_eye_dizzy.png');
   dizzyMat.uniforms.uOpacity.value = 0.0;
   const dizzyMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.h * 0.96, fp.h * 0.96), dizzyMat);
   dizzyMesh.position.set(0.010 * s, -0.004, 0);
-  dizzyMesh.renderOrder = 10;
+  dizzyMesh.renderOrder = Z.EYES;
 
   const heartMat = makeSpriteMat('/rig_parts/feat_eye_heart.png');
   heartMat.uniforms.uOpacity.value = 0.0;
   const heartMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.h * 0.44, fp.h * 0.40), heartMat);
   heartMesh.position.set(0.014 * s, -0.006, 0);
-  heartMesh.renderOrder = 10;
+  heartMesh.renderOrder = Z.EYES;
 
   const tearMat = makeSpriteMat(`/rig_parts/feat_eye_tear_${side}.png`);
   tearMat.uniforms.uOpacity.value = 0.0;
   const tearMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.w * 0.64, fp.h * 0.78), tearMat);
   tearMesh.position.set(-0.018 * s, -0.044, 0);
-  tearMesh.renderOrder = 11;
+  tearMesh.renderOrder = Z.EYE_OVERLAY;
 
   const sleepyMat = makeSpriteMat(`/rig_parts/feat_eye_${side}_sleepy.png`);
   sleepyMat.uniforms.uOpacity.value = 0.0;
   const sleepyMesh = new THREE.Mesh(new THREE.PlaneGeometry(fp.w * 1.04, fp.h * 1.04), sleepyMat);
   sleepyMesh.position.set(0.0, -0.006, 0);
-  sleepyMesh.renderOrder = 10;
+  sleepyMesh.renderOrder = Z.EYES;
 
   grp.add(eyeMesh, squintMesh, dizzyMesh, heartMesh, tearMesh, sleepyMesh);
   headBone.add(grp);
@@ -349,7 +391,7 @@ const fpBrowL = featPos(FEAT.brow_l);
 const browLGroup = new THREE.Group();
 browLGroup.position.set(fpBrowL.x, fpBrowL.y, 0);
 const meshBrowL = new THREE.Mesh(new THREE.PlaneGeometry(fpBrowL.w, fpBrowL.h), makeSpriteMat('/rig_parts/feat_brow_l.png'));
-meshBrowL.renderOrder = 11;
+meshBrowL.renderOrder = Z.EYE_OVERLAY;
 browLGroup.add(meshBrowL);
 headBone.add(browLGroup);
 
@@ -357,7 +399,7 @@ const fpBrowR = featPos(FEAT.brow_r);
 const browRGroup = new THREE.Group();
 browRGroup.position.set(fpBrowR.x, fpBrowR.y, 0);
 const meshBrowR = new THREE.Mesh(new THREE.PlaneGeometry(fpBrowR.w, fpBrowR.h), makeSpriteMat('/rig_parts/feat_brow_r.png'));
-meshBrowR.renderOrder = 11;
+meshBrowR.renderOrder = Z.EYE_OVERLAY;
 browRGroup.add(meshBrowR);
 headBone.add(browRGroup);
 
@@ -368,7 +410,6 @@ const mouthMats = {
   smile:     makeSpriteMat('/rig_parts/feat_mouth_smile.png'),
   happy:     makeSpriteMat('/rig_parts/feat_mouth_happy.png'),
   surprised: makeSpriteMat('/rig_parts/feat_mouth_surprised.png'),
-  pout:      makeSpriteMat('/rig_parts/feat_mouth_pout.png'),
   pout_puff: makeSpriteMat('/rig_parts/feat_mouth_pout_puff.png'),
   wobble:    makeSpriteMat('/rig_parts/feat_mouth_wobble.png'),
   sad:       makeSpriteMat('/rig_parts/feat_mouth_sad.png'),
@@ -378,13 +419,13 @@ const mouthMats = {
 Object.entries(mouthMats).forEach(([k, mat]) => {
   mat.uniforms.uOpacity.value = k === 'smile' ? 1.0 : 0.0;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(fpMouth.w, fpMouth.h), mat);
-  m.renderOrder = 12;
+  m.renderOrder = Z.MOUTH;
   mouthGroup.add(m);
 });
 headBone.add(mouthGroup);
 
 const meshFrontBangs = new THREE.Mesh(makePivotedGeo(headW, headH, 0.50, 0.88, 24, 24), makeFrontBangsMat('/rig_parts/part_front_bangs.png'));
-meshFrontBangs.renderOrder = 13;
+meshFrontBangs.renderOrder = Z.FRONT_BANGS;
 headBone.add(meshFrontBangs);
 
 const ahogeW = 54 * PX;
@@ -392,7 +433,7 @@ const ahogeH = ahogeW * (174 / 153);
 const ahogeBone = new THREE.Group();
 ahogeBone.position.set(-2 * PX, 230 * PX, 0);
 const meshAhoge = new THREE.Mesh(makePivotedGeo(ahogeW, ahogeH, 0.45, 0.88), makeSpriteMat('/rig_parts/part_ahoge.png'));
-meshAhoge.renderOrder = 14;
+meshAhoge.renderOrder = Z.AHOGE;
 ahogeBone.add(meshAhoge);
 headBone.add(ahogeBone);
 
@@ -400,36 +441,36 @@ const matSweatdrop = makeSpriteMat('/rig_parts/fx_sweatdrop.png');
 matSweatdrop.uniforms.uOpacity.value = 0.0;
 const sweatdropMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.128), matSweatdrop);
 sweatdropMesh.position.set(0.245, 0.445, 0);
-sweatdropMesh.renderOrder = 14;
+sweatdropMesh.renderOrder = Z.FX;
 headBone.add(sweatdropMesh);
 
-// Google Flow Studio Anime Comic FX Overlays (Pout Puff, Sleepy zZz, Hearts, Sparkles)
+// Google Flow Studio Anime Comic FX Overlays (clean open-halo positions clear of twin-tail bows!)
 const matFxPuff = makeSpriteMat('/rig_parts/fx_pout_puff.png');
 matFxPuff.uniforms.uOpacity.value = 0.0;
-const fxPuffMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.165, 0.165), matFxPuff);
-fxPuffMesh.position.set(0.30, 0.09, 0);
-fxPuffMesh.renderOrder = 14;
+const fxPuffMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), matFxPuff);
+fxPuffMesh.position.set(0.39, 0.08, 0);
+fxPuffMesh.renderOrder = Z.FX;
 headBone.add(fxPuffMesh);
 
 const matFxZzz = makeSpriteMat('/rig_parts/fx_zzz.png');
 matFxZzz.uniforms.uOpacity.value = 0.0;
-const fxZzzMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), matFxZzz);
-fxZzzMesh.position.set(0.36, 0.56, 0);
-fxZzzMesh.renderOrder = 14;
+const fxZzzMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), matFxZzz);
+fxZzzMesh.position.set(0.49, 0.68, 0);
+fxZzzMesh.renderOrder = Z.FX;
 headBone.add(fxZzzMesh);
 
 const matFxHearts = makeSpriteMat('/rig_parts/fx_hearts.png');
 matFxHearts.uniforms.uOpacity.value = 0.0;
-const fxHeartsMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.23), matFxHearts);
-fxHeartsMesh.position.set(-0.35, 0.55, 0);
-fxHeartsMesh.renderOrder = 14;
+const fxHeartsMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), matFxHearts);
+fxHeartsMesh.position.set(-0.50, 0.68, 0);
+fxHeartsMesh.renderOrder = Z.FX;
 headBone.add(fxHeartsMesh);
 
 const matFxSparkles = makeSpriteMat('/rig_parts/fx_sparkles.png');
 matFxSparkles.uniforms.uOpacity.value = 0.0;
-const fxSparklesMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), matFxSparkles);
-fxSparklesMesh.position.set(0.36, 0.54, 0);
-fxSparklesMesh.renderOrder = 14;
+const fxSparklesMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), matFxSparkles);
+fxSparklesMesh.position.set(0.50, 0.68, 0);
+fxSparklesMesh.renderOrder = Z.FX;
 headBone.add(fxSparklesMesh);
 
 const tailW = 172 * PX;
@@ -440,14 +481,14 @@ const matTailR = makeCascadedTailMat('/rig_parts/part_tail_r.png', 1.0);
 const tailLBone = new THREE.Group();
 tailLBone.position.set(-102 * PX, 194 * PX, 0);
 const meshTailL = new THREE.Mesh(makePivotedGeo(tailW, tailH, 0.80, 0.09, 16, 48), matTailL);
-meshTailL.renderOrder = 1;
+meshTailL.renderOrder = Z.TAILS;
 tailLBone.add(meshTailL);
 headBone.add(tailLBone);
 
 const tailRBone = new THREE.Group();
 tailRBone.position.set(102 * PX, 194 * PX, 0);
 const meshTailR = new THREE.Mesh(makePivotedGeo(tailW, tailH, 0.20, 0.09, 16, 48), matTailR);
-meshTailR.renderOrder = 1;
+meshTailR.renderOrder = Z.TAILS;
 tailRBone.add(meshTailR);
 headBone.add(tailRBone);
 
@@ -458,49 +499,49 @@ const TURN_FLOOR_Y = -0.038;
 const matTurnF45R = makeTurnViewWarpMat('/rig_parts/turn_f45_r.png', 0.0);
 const meshTurnF45R = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7980, TURN_H, 0.5397, 1.0, 28, 36), matTurnF45R);
 meshTurnF45R.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnF45R.renderOrder = 6;
+meshTurnF45R.renderOrder = Z.TURN_BACK;
 meshTurnF45R.visible = false;
 groundPivot.add(meshTurnF45R);
 
 const matTurnF45L = makeTurnViewWarpMat('/rig_parts/turn_f45_l.png', 0.0);
 const meshTurnF45L = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7980, TURN_H, 1.0 - 0.5397, 1.0, 28, 36), matTurnF45L);
 meshTurnF45L.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnF45L.renderOrder = 6;
+meshTurnF45L.renderOrder = Z.TURN_BACK;
 meshTurnF45L.visible = false;
 groundPivot.add(meshTurnF45L);
 
 const matTurnSideR = makeTurnViewWarpMat('/rig_parts/turn_side_r.png', 1.0);
 const meshTurnSideR = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 0.6432, 1.0, 28, 36), matTurnSideR);
 meshTurnSideR.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnSideR.renderOrder = 6;
+meshTurnSideR.renderOrder = Z.TURN_BACK;
 meshTurnSideR.visible = false;
 groundPivot.add(meshTurnSideR);
 
 const matTurnSideL = makeTurnViewWarpMat('/rig_parts/turn_side_l.png', -1.0);
 const meshTurnSideL = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 1.0 - 0.6432, 1.0, 28, 36), matTurnSideL);
 meshTurnSideL.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnSideL.renderOrder = 6;
+meshTurnSideL.renderOrder = Z.TURN_BACK;
 meshTurnSideL.visible = false;
 groundPivot.add(meshTurnSideL);
 
 const matTurnB135R = makeTurnViewWarpMat('/rig_parts/turn_b135_r.png', 0.0);
 const meshTurnB135R = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7769, TURN_H, 0.5285, 1.0, 28, 36), matTurnB135R);
 meshTurnB135R.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnB135R.renderOrder = 6;
+meshTurnB135R.renderOrder = Z.TURN_BACK;
 meshTurnB135R.visible = false;
 groundPivot.add(meshTurnB135R);
 
 const matTurnB135L = makeTurnViewWarpMat('/rig_parts/turn_b135_l.png', 0.0);
 const meshTurnB135L = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7769, TURN_H, 1.0 - 0.5285, 1.0, 28, 36), matTurnB135L);
 meshTurnB135L.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnB135L.renderOrder = 6;
+meshTurnB135L.renderOrder = Z.TURN_BACK;
 meshTurnB135L.visible = false;
 groundPivot.add(meshTurnB135L);
 
 const matTurnBack = makeTurnViewWarpMat('/rig_parts/turn_back.png', 0.0);
 const meshTurnBack = new THREE.Mesh(makePivotedGeo(TURN_H * 0.8657, TURN_H, 0.4996, 1.0, 28, 36), matTurnBack);
 meshTurnBack.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnBack.renderOrder = 6;
+meshTurnBack.renderOrder = Z.TURN_BACK;
 meshTurnBack.visible = false;
 groundPivot.add(meshTurnBack);
 
@@ -534,7 +575,7 @@ sprintGroup.add(sprintBodyBone);
 
 const matSprintBody = makeTurnViewWarpMat('/rig_parts/side_sprint_body.png', 1.0);
 const meshSprintBody = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_BODY_U, SPRINT_BODY_V, 28, 36), matSprintBody);
-meshSprintBody.renderOrder = 6;
+meshSprintBody.renderOrder = Z.SPRINT_BODY;
 
 const matSprintLegB = makeTurnSideLegWarpMat('/rig_parts/side_sprint_leg.png', 0.80);
 const matSprintLegF = makeTurnSideLegWarpMat('/rig_parts/side_sprint_leg.png', 1.00);
@@ -546,8 +587,8 @@ sprintLegBBone.position.set(hipOffX + 0.014, hipOffY, 0);
 sprintLegFBone.position.set(hipOffX, hipOffY, 0);
 const meshSprintLegB = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_HIP_U, SPRINT_HIP_V, 12, 24), matSprintLegB);
 const meshSprintLegF = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_HIP_U, SPRINT_HIP_V, 12, 24), matSprintLegF);
-meshSprintLegB.renderOrder = 4;
-meshSprintLegF.renderOrder = 5;
+meshSprintLegB.renderOrder = Z.SPRINT_LEG_B;
+meshSprintLegF.renderOrder = Z.SPRINT_LEG_F;
 sprintLegBBone.add(meshSprintLegB);
 sprintLegFBone.add(meshSprintLegF);
 
@@ -561,8 +602,8 @@ sprintArmBBone.position.set(shOffX + 0.036, shOffY - 0.004, 0);
 sprintArmFBone.position.set(shOffX, shOffY, 0);
 const meshSprintArmB = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_SH_U, SPRINT_SH_V, 8, 12), matSprintArmB);
 const meshSprintArmF = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_SH_U, SPRINT_SH_V, 8, 12), matSprintArmF);
-meshSprintArmB.renderOrder = 3;
-meshSprintArmF.renderOrder = 7;
+meshSprintArmB.renderOrder = Z.SPRINT_ARM_B;
+meshSprintArmF.renderOrder = Z.SPRINT_ARM_F;
 sprintArmBBone.add(meshSprintArmB);
 sprintArmFBone.add(meshSprintArmF);
 
@@ -596,7 +637,7 @@ const sparkles = new THREE.Points(spGeo, new THREE.PointsMaterial({
   depthTest: false,
   depthWrite: false,
 }));
-sparkles.renderOrder = 15;
+sparkles.renderOrder = Z.SPARKLES;
 scene.add(sparkles);
 
 function burstSparkles(cx, cy) {
@@ -1363,7 +1404,7 @@ function animate() {
   let useWalkArms = false, walkArmSign = 1;
   let waveHandLRot = 0.34, waveHandRRot = -0.34;
   let legLMode = 'stand', legRMode = 'stand';
-  let legLOrder = 2, legROrder = 2;
+  let legLOrder = Z.LEG_FRONT, legROrder = Z.LEG_FRONT;
   let legLRot = 0, legRRot = 0, legLLift = 0, legRLift = 0;
   let legLStrideX = 0, legRStrideX = 0;
   let legLScale = 1.0, legRScale = 1.0, legLScaleY = 1.0, legRScaleY = 1.0;
@@ -1439,7 +1480,8 @@ function animate() {
     tailR1.impulse((-pgState.vx * 0.020 - pgState.vy * 0.013) * bounceScale);
   } else if (activeMode === 'sit' || (pgState && pgState.state === 'SIT')) {
     forceUngrounded = true;
-    sitDropY = -0.22;
+    // Drop thighs neatly over elevated boxes (-0.22), or keep boots cleanly grounded above hint bar on floor (-0.06)!
+    sitDropY = (pgState && pgState.onPlatform) ? -0.22 : -0.06;
     sitKickPhase += dt * 3.2;
     const kick = Math.sin(debugTimeOverride !== null ? t * 3.2 : sitKickPhase);
     legLMode = legRMode = 'sit';
@@ -1481,13 +1523,13 @@ function animate() {
     legRRot = f * amp * (legRMode === 'walk_passing' ? 0.04 + sR * 0.20 : legRMode === 'walk_contact' ? sR * 0.24 : sR * 0.28);
     legLLift = Math.max(0, cL) * 0.034 * amp;
     legRLift = Math.max(0, cR) * 0.034 * amp;
-    legLStrideX =  18 * PX + f * sL * 0.030 * amp;
-    legRStrideX = -18 * PX + f * sR * 0.030 * amp;
+    legLStrideX =  8 * PX + f * sL * 0.026 * amp;
+    legRStrideX = -8 * PX + f * sR * 0.026 * amp;
     // Subtle 2.5D forward-step scale depth (observed in Flow motion preview!)
-    legLScale = (f > 0 ? 1.02 : 0.94) + sL * 0.025 * amp;
-    legRScale = (f > 0 ? 0.94 : 1.02) + sR * 0.025 * amp;
-    legLOrder = f > 0 ? 2 : 1;
-    legROrder = f > 0 ? 1 : 2;
+    legLScale = (f > 0 ? 1.01 : 0.94) + sL * 0.022 * amp;
+    legRScale = (f > 0 ? 0.94 : 1.01) + sR * 0.022 * amp;
+    legLOrder = f > 0 ? Z.LEG_FRONT : Z.LEG_BACK;
+    legROrder = f > 0 ? Z.LEG_BACK  : Z.LEG_FRONT;
 
     armLBaseRot = -f * sL * 0.36 * amp;
     armRBaseRot = -f * sR * 0.34 * amp;
@@ -1542,9 +1584,9 @@ function animate() {
     legRRot = legRMode === 'walk_passing' ? 0.04 + sR * 0.22 : legRMode === 'walk_contact' ? sR * 0.26 : sR * 0.30;
     legLLift = Math.max(0, cL) * 0.036;
     legRLift = Math.max(0, cR) * 0.036;
-    legLStrideX =  20 * PX + sL * 0.032;
-    legRStrideX = -18 * PX + sR * 0.032;
-    legLScale = 1.02 + sL * 0.025; legRScale = 0.94 + sR * 0.025; legLOrder = 2; legROrder = 1;
+    legLStrideX =  8 * PX + sL * 0.028;
+    legRStrideX = -8 * PX + sR * 0.028;
+    legLScale = 1.01 + sL * 0.022; legRScale = 0.94 + sR * 0.022; legLOrder = Z.LEG_FRONT; legROrder = Z.LEG_BACK;
     armLBaseRot = -sL * 0.38; armRBaseRot = -sR * 0.36;
     modeTurnYaw = 0.48 + sL * 0.07;
     modeBodyX = 0.16 + sL * 0.10;
@@ -1797,7 +1839,7 @@ function animate() {
       if (w > bestW) { bestW = w; dominantTurnTag = tv.tag; }
       if (w < 0.01) continue;
       tv.mesh.visible = true;
-      tv.mesh.renderOrder = w >= 0.5 ? 7 : 6;
+      tv.mesh.renderOrder = w >= 0.5 ? Z.TURN_FRONT : Z.TURN_BACK;
       const angOff = (tv.center === 180 ? (180.0 - absDeg) : (absDeg - tv.center)) / 26.0;
       const offSign = tv.center === 180 ? turnSign : -turnSign;
       tv.mesh.scale.set(1.0 - Math.min(1.0, angOff * angOff) * 0.08, 1.0, 1.0);
@@ -1859,6 +1901,7 @@ function animate() {
   walkLegL.pushMesh.visible    = legLMode === 'walk_push';
   walkLegL.sitMesh.visible     = legLMode === 'sit';
   walkLegL.contactMesh.renderOrder = walkLegL.passingMesh.renderOrder = walkLegL.pushMesh.renderOrder = legLOrder;
+  walkLegL.setTint(legLOrder === Z.LEG_BACK ? 0.84 : 1.0);
 
   meshLegR.visible = legRMode === 'stand';
   walkLegR.contactMesh.visible = legRMode === 'walk_contact';
@@ -1866,6 +1909,7 @@ function animate() {
   walkLegR.pushMesh.visible    = legRMode === 'walk_push';
   walkLegR.sitMesh.visible     = legRMode === 'sit';
   walkLegR.contactMesh.renderOrder = walkLegR.passingMesh.renderOrder = walkLegR.pushMesh.renderOrder = legROrder;
+  walkLegR.setTint(legROrder === Z.LEG_BACK ? 0.84 : 1.0);
 
   const turnStanceX = activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + poseSmooth.legLStride + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + poseSmooth.legLLift, 0);
@@ -1900,13 +1944,15 @@ function animate() {
   meshArmL.visible = !useWaveArmL && !showWalkL;
   walkArmL.visible = showWalkL;
   walkArmL.scale.set(walkArmSign, 1, 1);
-  walkArmL.renderOrder = walkArmSign > 0 ? 7 : 2;
+  walkArmL.renderOrder = walkArmSign > 0 ? Z.ARM_NEAR : Z.ARM_BACK;
+  matWalkArmL.uniforms.uTint.value = walkArmSign > 0 ? 1.0 : 0.85;
   waveArmL.grp.visible = useWaveArmL;
 
   meshArmR.visible = !useWaveArmR && !showWalkR;
   walkArmR.visible = showWalkR;
   walkArmR.scale.set(walkArmSign, 1, 1);
-  walkArmR.renderOrder = walkArmSign > 0 ? 2 : 7;
+  walkArmR.renderOrder = walkArmSign > 0 ? Z.ARM_BACK : Z.ARM_NEAR;
+  matWalkArmR.uniforms.uTint.value = walkArmSign > 0 ? 0.85 : 1.0;
   waveArmR.grp.visible = useWaveArmR;
 
   armLBone.rotation.z += (armLBaseRot + bodyX * 0.13 + armLSway * 0.35 - armLBone.rotation.z) * jLerp;
@@ -2057,22 +2103,22 @@ function animate() {
 
   const puffPhase = (t * 1.45) % 1.0;
   matFxPuff.uniforms.uOpacity.value = exprState.fxPuff * (0.90 + 0.10 * Math.sin(t * 4.2));
-  fxPuffMesh.position.set(0.365 + angleX * 0.02 + puffPhase * 0.032, 0.085 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
+  fxPuffMesh.position.set(0.39 + angleX * 0.02 + puffPhase * 0.030, 0.08 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
   fxPuffMesh.scale.setScalar(0.92 + Math.sin(t * 4.2) * 0.08);
 
   const zFloat = Math.sin(t * 1.9);
   matFxZzz.uniforms.uOpacity.value = exprState.fxZzz * (0.88 + 0.12 * Math.sin(t * 2.1));
-  fxZzzMesh.position.set(0.43 + angleX * 0.015 + zFloat * 0.014, 0.62 + angleY * 0.01 + ((t * 0.04) % 0.055), 0);
+  fxZzzMesh.position.set(0.49 + angleX * 0.015 + zFloat * 0.014, 0.68 + angleY * 0.01 + ((t * 0.04) % 0.055), 0);
   fxZzzMesh.rotation.z = zFloat * 0.06;
 
   const hBob = Math.sin(t * 3.4);
   matFxHearts.uniforms.uOpacity.value = exprState.fxHearts * (0.92 + 0.08 * Math.sin(t * 4.5));
-  fxHeartsMesh.position.set(-0.44 + angleX * 0.018, 0.63 + angleY * 0.015 + hBob * 0.024, 0);
+  fxHeartsMesh.position.set(-0.50 + angleX * 0.018, 0.68 + angleY * 0.015 + hBob * 0.024, 0);
   fxHeartsMesh.scale.setScalar(0.95 + Math.sin(t * 5.2) * 0.07);
 
   const sTwinkle = Math.sin(t * 5.6);
   matFxSparkles.uniforms.uOpacity.value = exprState.fxSparkles * (0.86 + 0.14 * sTwinkle);
-  fxSparklesMesh.position.set(0.44 + angleX * 0.018, 0.62 + angleY * 0.015 + Math.sin(t * 2.9) * 0.018, 0);
+  fxSparklesMesh.position.set(0.50 + angleX * 0.018, 0.68 + angleY * 0.015 + Math.sin(t * 2.9) * 0.018, 0);
   fxSparklesMesh.scale.setScalar(0.93 + sTwinkle * 0.09);
 
   // Ahoge & anchored curved twin-tails
