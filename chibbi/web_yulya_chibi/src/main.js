@@ -191,6 +191,7 @@ const walkContactH = legH * 0.96, walkContactW = walkContactH * 0.4343;
 const walkPassingH = legH * 0.89, walkPassingW = walkPassingH * 0.5448;
 const walkPushH    = legH * 0.96, walkPushW    = walkPushH    * 0.4386;
 const sitLegH      = legH * 0.95, sitLegW      = sitLegH      * (248 / 616);
+const danceKickH   = legH * 0.72, danceKickW   = danceKickH   * 1.1765;
 
 function buildLegAttachments(side) {
   const matContact = makeSpriteMat('/rig_parts/part_leg_walk_contact.png');
@@ -212,12 +213,20 @@ function buildLegAttachments(side) {
   sitMesh.renderOrder = Z.LEG_FRONT;
   sitMesh.visible = false;
 
+  const kickPivU = side === 'l' ? 0.757 : 0.243;
+  const danceKickMesh = new THREE.Mesh(
+    makePivotedGeo(danceKickW, danceKickH, kickPivU, 0.135),
+    makeSpriteMat(`/rig_parts/part_leg_dance_kick_${side}.png`),
+  );
+  danceKickMesh.renderOrder = Z.LEG_FRONT;
+  danceKickMesh.visible = false;
+
   const setTint = (v) => {
     matContact.uniforms.uTint.value = v;
     matPassing.uniforms.uTint.value = v;
     matPush.uniforms.uTint.value = v;
   };
-  return { contactMesh, passingMesh, pushMesh, sitMesh, setTint };
+  return { contactMesh, passingMesh, pushMesh, sitMesh, danceKickMesh, setTint };
 }
 
 const matLegL = makeLegWarpMat('/rig_parts/part_leg_l.png', -1, legH);
@@ -226,7 +235,7 @@ legLBone.position.set(LEG_L_BASE.x, LEG_L_BASE.y, 0);
 const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), matLegL);
 meshLegL.renderOrder = Z.LEG_FRONT;
 const walkLegL = buildLegAttachments('l');
-legLBone.add(meshLegL, walkLegL.contactMesh, walkLegL.passingMesh, walkLegL.pushMesh, walkLegL.sitMesh);
+legLBone.add(meshLegL, walkLegL.contactMesh, walkLegL.passingMesh, walkLegL.pushMesh, walkLegL.sitMesh, walkLegL.danceKickMesh);
 hipsBone.add(legLBone);
 
 const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
@@ -235,7 +244,7 @@ legRBone.position.set(LEG_R_BASE.x, LEG_R_BASE.y, 0);
 const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), matLegR);
 meshLegR.renderOrder = Z.LEG_FRONT;
 const walkLegR = buildLegAttachments('r');
-legRBone.add(meshLegR, walkLegR.contactMesh, walkLegR.passingMesh, walkLegR.pushMesh, walkLegR.sitMesh);
+legRBone.add(meshLegR, walkLegR.contactMesh, walkLegR.passingMesh, walkLegR.pushMesh, walkLegR.sitMesh, walkLegR.danceKickMesh);
 hipsBone.add(legRBone);
 
 // Torso + connected neck/collarbone bridge + front collar
@@ -261,6 +270,9 @@ const ARM_L_BASE = { x: -63 * PX, y: 52 * PX };
 const ARM_R_BASE = { x:  63 * PX, y: 52 * PX };
 const waveSlvW = 104 * PX, waveSlvH = waveSlvW * (494 / 525);
 const waveHandW = 54 * PX, waveHandH = waveHandW * (407 / 372);
+const fistHandW = 42 * PX, fistHandH = fistHandW / 0.9060;
+const peaceHandW = 41 * PX, peaceHandH = peaceHandW / 0.6619;
+const cheerArmW = 134 * PX, cheerArmH = cheerArmW / 1.2355;
 
 function buildWaveArmAttachment(sideSign) {
   const s = sideSign > 0 ? 'r' : 'l';
@@ -279,13 +291,24 @@ function buildWaveArmAttachment(sideSign) {
   handBone.position.set((sockU - pivU) * waveSlvW, (pivV - sockV) * waveSlvH, 0);
   const handMesh = new THREE.Mesh(makePivotedGeo(waveHandW, waveHandH, 0.50, 0.84), makeSpriteMat(`/rig_parts/part_hand_${s}_wave.png`));
   handMesh.renderOrder = Z.WAVE_HAND;
-  handBone.add(handMesh);
+  const fistMesh = new THREE.Mesh(makePivotedGeo(fistHandW, fistHandH, 0.50, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_fist.png`));
+  fistMesh.renderOrder = Z.WAVE_HAND;
+  fistMesh.visible = false;
+  const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.54 : 0.46, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
+  peaceMesh.renderOrder = Z.WAVE_HAND;
+  peaceMesh.visible = false;
+  handBone.add(handMesh, fistMesh, peaceMesh);
 
   const cuffMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave_cuff.png`));
   cuffMesh.renderOrder = Z.WAVE_CUFF;
 
   grp.add(slvMesh, handBone, cuffMesh);
-  return { grp, handBone };
+  const setHandPose = (pose) => {
+    handMesh.visible = pose === 'open';
+    fistMesh.visible = pose === 'fist';
+    peaceMesh.visible = pose === 'peace';
+  };
+  return { grp, handBone, setHandPose };
 }
 
 const matArmL = makeArmWarpMat('/rig_parts/part_arm_l.png', -1.0, armLen);
@@ -299,8 +322,11 @@ const walkArmL = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.165
 walkArmL.position.set(0, -4 * PX, 0);
 walkArmL.renderOrder = Z.ARM_NEAR;
 walkArmL.visible = false;
+const cheerArmL = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.88, 0.81), makeSpriteMat('/rig_parts/part_arm_cheer_l.png'));
+cheerArmL.renderOrder = Z.ARM_BACK;
+cheerArmL.visible = false;
 const waveArmL = buildWaveArmAttachment(-1);
-armLBone.add(meshArmL, walkArmL, waveArmL.grp);
+armLBone.add(meshArmL, walkArmL, cheerArmL, waveArmL.grp);
 torsoBone.add(armLBone);
 
 const matArmR = makeArmWarpMat('/rig_parts/part_arm_r.png', 1.0, armLen);
@@ -313,8 +339,11 @@ const walkArmR = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.165
 walkArmR.position.set(0, -4 * PX, 0);
 walkArmR.renderOrder = Z.ARM_BACK;
 walkArmR.visible = false;
+const cheerArmR = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.12, 0.81), makeSpriteMat('/rig_parts/part_arm_cheer_r.png'));
+cheerArmR.renderOrder = Z.ARM_BACK;
+cheerArmR.visible = false;
 const waveArmR = buildWaveArmAttachment(1);
-armRBone.add(meshArmR, walkArmR, waveArmR.grp);
+armRBone.add(meshArmR, walkArmR, cheerArmR, waveArmR.grp);
 torsoBone.add(armRBone);
 
 // Head bone + bare face base + 5-layer eyes + comic overlays + brows + 6 mouths + front bangs + ahoge + twin-tails
@@ -472,6 +501,13 @@ const fxSparklesMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.21), matFx
 fxSparklesMesh.position.set(0.50, 0.68, 0);
 fxSparklesMesh.renderOrder = Z.FX;
 headBone.add(fxSparklesMesh);
+
+const matFxMusic = makeSpriteMat('/rig_parts/fx_music_notes.png');
+matFxMusic.uniforms.uOpacity.value = 0.0;
+const fxMusicMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.235, 0.230), matFxMusic);
+fxMusicMesh.position.set(-0.50, 0.67, 0);
+fxMusicMesh.renderOrder = Z.FX;
+headBone.add(fxMusicMesh);
 
 const tailW = 172 * PX;
 const tailH = tailW * (1027 / 427);
@@ -705,7 +741,9 @@ function setMode(mode) {
   } else if (mode === 'hop') {
     setExpression('happy', 0); blushTarget = 0.68; burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65);
   } else if (mode === 'dance') {
-    setExpression('starry', 0); blushTarget = 0.72; squishSpring.impulse(0.85); ahogeSpring.impulse(4.2);
+    dancePhase = 0;
+    danceUserExprLock = false;
+    setExpression('relaxed', 0); blushTarget = 0.44; squishSpring.impulse(0.85); ahogeSpring.impulse(4.2);
     burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.55);
   } else if (mode === 'shy') {
     setExpression('shy', 0); blushTarget = 1.0; headTiltSpring.impulse(0.22);
@@ -1070,7 +1108,12 @@ window.addEventListener('pointerup', (e) => {
 
 // Inspector UI wiring
 document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
-document.querySelectorAll('[data-expr]').forEach((b) => { b.onclick = () => setExpression(b.dataset.expr, 0); });
+document.querySelectorAll('[data-expr]').forEach((b) => {
+  b.onclick = () => {
+    if (activeMode === 'dance') danceUserExprLock = true;
+    setExpression(b.dataset.expr, 0);
+  };
+});
 document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => setCameraPreset(b.dataset.cam); });
 document.getElementById('btn-headpat').onclick = () => triggerHeadpat();
 document.getElementById('btn-blink').onclick = () => { blinkProgress = 0; };
@@ -1270,6 +1313,9 @@ function pickWalkLegPose(s, c) {
 let walkPhase = 0;
 let sprintPhase = 0;
 let sitKickPhase = 0;
+let dancePhase = 0;
+let danceUserExprLock = false;
+let fxMusicOpacity = 0;
 let lastMouseMoveAt = 0;
 let saccadeTargetX = 0;
 let saccadeTargetY = 0;
@@ -1401,8 +1447,11 @@ function animate() {
   let wristLTarget = Math.sin(t * 2.15 - 1.0) * 0.048;
   let wristRTarget = -Math.sin(t * 2.15 - 1.0) * 0.048;
   let useWaveArmL = false, useWaveArmR = false;
+  let waveHandLPose = 'open', waveHandRPose = 'open';
+  let useCheerArmL = false, useCheerArmR = false;
   let useWalkArms = false, walkArmSign = 1;
   let waveHandLRot = 0.34, waveHandRRot = -0.34;
+  let danceTailFlare = 0;
   let legLMode = 'stand', legRMode = 'stand';
   let legLOrder = Z.LEG_FRONT, legROrder = Z.LEG_FRONT;
   let legLRot = 0, legRRot = 0, legLLift = 0, legRLift = 0;
@@ -1599,19 +1648,164 @@ function animate() {
     squishSpring.target = Math.sin(t * 3.4) * 0.035 * bounceScale;
     if (frameCount % 3 === 0) turnValEl.textContent = `${Math.round(modeTurnDeg)}°`;
   } else if (activeMode === 'dance') {
+    // 8.0-second 4-phrase anime idol dance choreography matched 1:1 to Flow preview (`preview_cute_dance.mp4`)!
     forceUngrounded = true;
-    useWaveArmL = useWaveArmR = true;
-    const dPh = t * 5.8;
-    const sD = Math.sin(dPh), beat = Math.abs(sD);
-    hopY = beat * 0.068 * bounceScale;
-    squishSpring.target = (0.11 - beat * 0.18) * bounceScale;
-    armLBaseRot = -0.26 - sD * 0.24; armRBaseRot = 0.26 - sD * 0.24;
-    waveHandLRot = 0.32 + Math.sin(dPh - 0.4) * 0.34;
-    waveHandRRot = -0.32 + Math.sin(dPh - 0.4) * 0.34;
-    legLLift = Math.max(0, sD) * 0.036; legRLift = Math.max(0, -sD) * 0.036;
-    kneeLTarget = Math.max(0, sD) * 0.26; kneeRTarget = Math.max(0, -sD) * 0.26;
-    legLRot = -Math.max(0, sD) * 0.14; legRRot = Math.max(0, -sD) * 0.14;
-    modeBodyX = sD * 0.38; modeBodyZ = sD * 0.30; modeTurnYaw = sD * 0.28; modeTilt = -sD * 0.13;
+    dancePhase = (dancePhase + dt) % 8.0;
+    const dT = debugTimeOverride !== null ? ((t % 8.0) + 8.0) % 8.0 : dancePhase;
+
+    // Beat-synced expression choreography (automatically pauses if user clicks a manual expression!)
+    if (!danceUserExprLock && !bodyPull.activePart) {
+      let dExpr = 'relaxed';
+      if (dT >= 2.15 && dT < 2.92) dExpr = 'wink_l';
+      else if (dT >= 2.92 && dT < 3.30) dExpr = 'wink_r';
+      else if (dT >= 3.30 && dT < 5.20) dExpr = 'starry';
+      else if (dT >= 5.20 && dT < 6.46) dExpr = 'happy';
+      if (targetExpr !== dExpr) setExpression(dExpr, 0);
+      if (dExpr === 'relaxed') blushTarget = 0.44;
+    }
+
+    if (dT < 2.00) {
+      // Phrase 1 (0.00-2.00s): Cute fist-pump step-touch bounce
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'fist';
+      const b1 = Math.sin(dT * Math.PI * 2.0);
+      const hop1 = Math.abs(b1);
+      hopY = hop1 * 0.036 * bounceScale;
+      squishSpring.target = (0.08 - hop1 * 0.13) * bounceScale;
+      armLBaseRot = -0.14 - b1 * 0.22;
+      armRBaseRot =  0.14 - b1 * 0.22;
+      waveHandLRot =  0.18 + Math.sin(dT * Math.PI * 2.0 - 0.35) * 0.24;
+      waveHandRRot = -0.18 + Math.sin(dT * Math.PI * 2.0 - 0.35) * 0.24;
+      legLLift = Math.max(0, b1) * 0.042;
+      legRLift = Math.max(0, -b1) * 0.042;
+      kneeLTarget = Math.max(0, b1) * 0.32;
+      kneeRTarget = Math.max(0, -b1) * 0.32;
+      legLRot = -Math.max(0, b1) * 0.15;
+      legRRot =  Math.max(0, -b1) * 0.15;
+      modeBodyX = b1 * 0.30;
+      modeBodyZ = b1 * 0.24;
+      modeTurnYaw = b1 * 0.20;
+      modeTilt = -b1 * 0.095;
+    } else if (dT < 3.25) {
+      // Phrase 2 (2.00-3.25s): V-peace sign near cheek + playful wink + cute bent back-kick!
+      const u2 = (dT - 2.00) / 1.25;
+      const bounce2 = Math.abs(Math.sin(u2 * Math.PI * 2.0));
+      hopY = bounce2 * 0.026 * bounceScale;
+      squishSpring.target = (0.06 - bounce2 * 0.10) * bounceScale;
+      if (dT < 2.92) {
+        useWaveArmL = true;
+        waveHandLPose = 'peace';
+        armLBaseRot = -0.34 + Math.sin(dT * 7.5) * 0.06;
+        waveHandLRot = 0.22 + Math.sin(dT * 7.5 - 0.3) * 0.14;
+        // Graceful extended opposite sleeve
+        useWaveArmR = false;
+        armRBaseRot = 0.28 + Math.sin(dT * 6.0) * 0.06;
+        elbowRTarget = 0.10;
+        wristRTarget = -0.20;
+      } else {
+        // Quick jazzy open-palm transition on opposite wink (t=3.08s)
+        useWaveArmL = useWaveArmR = true;
+        waveHandLPose = waveHandRPose = 'open';
+        armLBaseRot = -0.28;
+        armRBaseRot =  0.28;
+        waveHandLRot =  0.26;
+        waveHandRRot = -0.26;
+      }
+      if (dT >= 2.22) {
+        legLMode = 'dance_kick';
+        legLRot = 0.08 + Math.sin(dT * 8.0) * 0.08;
+        legLLift = 0.022;
+      }
+      modeBodyX = -0.24;
+      modeBodyZ = -0.18;
+      modeTurnYaw = 0.16;
+      modeTilt = 0.125 + Math.sin(dT * 7.0) * 0.03;
+    } else if (dT < 5.15) {
+      // Phrase 3 (3.25-5.15s): Open jazz-palm 3/4 hip-pop sway left & right
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'open';
+      const p3 = (dT - 3.25) / 1.90;
+      const s3 = Math.sin(p3 * Math.PI * 3.0);
+      const b3 = Math.abs(s3);
+      hopY = b3 * 0.048 * bounceScale;
+      squishSpring.target = (0.095 - b3 * 0.15) * bounceScale;
+      armLBaseRot = -0.24 - s3 * 0.24;
+      armRBaseRot =  0.24 - s3 * 0.24;
+      waveHandLRot =  0.28 + Math.sin(p3 * Math.PI * 3.0 - 0.45) * 0.36;
+      waveHandRRot = -0.28 + Math.sin(p3 * Math.PI * 3.0 - 0.45) * 0.36;
+      legLLift = Math.max(0, s3) * 0.034;
+      legRLift = Math.max(0, -s3) * 0.034;
+      kneeLTarget = Math.max(0, s3) * 0.28;
+      kneeRTarget = Math.max(0, -s3) * 0.28;
+      legLRot = -Math.max(0, s3) * 0.13;
+      legRRot =  Math.max(0, -s3) * 0.13;
+      modeBodyX = s3 * 0.44;
+      modeBodyZ = s3 * 0.36;
+      modeTurnYaw = s3 * 0.30;
+      modeTilt = -s3 * 0.14;
+    } else if (dT < 5.38) {
+      // Phrase 4a (5.15-5.38s): Quick cute anticipation crouch before star-jump
+      const u = (dT - 5.15) / 0.23;
+      const sqC = Math.sin(u * Math.PI);
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'fist';
+      armLBaseRot = 0.04;
+      armRBaseRot = -0.04;
+      waveHandLRot = 0.10;
+      waveHandRRot = -0.10;
+      squishSpring.target = 0.28 * sqC * bounceScale;
+      kneeLTarget = kneeRTarget = 0.28 * sqC;
+      legLScaleY = legRScaleY = 1.0 - 0.08 * sqC;
+    } else if (dT < 6.08) {
+      // Phrase 4b (5.38-6.08s): Joyful high star-jump with raised V-cheer sleeves & tucked boots!
+      const u = (dT - 5.38) / 0.70;
+      const air = Math.sin(u * Math.PI);
+      hopY = Math.pow(air, 0.78) * 0.20 * bounceScale;
+      squishSpring.target = -0.15 * air * bounceScale;
+      useCheerArmL = useCheerArmR = true;
+      armLBaseRot = -0.04 - air * 0.14;
+      armRBaseRot =  0.04 + air * 0.14;
+      legLMode = 'dance_kick';
+      legRMode = 'dance_kick';
+      legLRot = -0.10 - air * 0.12;
+      legRRot =  0.10 + air * 0.12;
+      legLLift = legRLift = 0.024 * air;
+      danceTailFlare = 0.26 * air;
+      modeTilt = Math.sin(u * Math.PI * 2.0) * 0.04;
+    } else if (dT < 6.48) {
+      // Phrase 4c (6.08-6.48s): Soft cushioned landing with billowing twin-tails
+      const u = (dT - 6.08) / 0.40;
+      const cush = Math.sin(u * Math.PI);
+      squishSpring.target = 0.24 * cush * bounceScale;
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'open';
+      armLBaseRot = -0.16 - cush * 0.12;
+      armRBaseRot =  0.16 + cush * 0.12;
+      waveHandLRot =  0.22;
+      waveHandRRot = -0.22;
+      kneeLTarget = kneeRTarget = 0.20 * cush;
+      danceTailFlare = 0.34 * cush;
+    } else {
+      // Phrase 4d (6.48-8.00s): Happy rhythmic fist-pump outro looping smoothly to 0.00s
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'fist';
+      const u = (dT - 6.48) / 1.52;
+      const b4 = Math.sin(u * Math.PI * 2.0);
+      const hop4 = Math.abs(b4);
+      hopY = hop4 * 0.030 * bounceScale;
+      squishSpring.target = (0.07 - hop4 * 0.11) * bounceScale;
+      armLBaseRot = -0.14 - b4 * 0.16;
+      armRBaseRot =  0.14 - b4 * 0.16;
+      waveHandLRot =  0.16 + b4 * 0.18;
+      waveHandRRot = -0.16 + b4 * 0.18;
+      legLLift = Math.max(0, b4) * 0.026;
+      legRLift = Math.max(0, -b4) * 0.026;
+      kneeLTarget = Math.max(0, b4) * 0.22;
+      kneeRTarget = Math.max(0, -b4) * 0.22;
+      modeBodyX = b4 * 0.20;
+      modeBodyZ = b4 * 0.16;
+      modeTilt = -b4 * 0.065;
+    }
   } else if (activeMode === 'shy') {
     const shPh = t * 2.8;
     squishSpring.target = Math.sin(shPh) * 0.035 * bounceScale;
@@ -1702,7 +1896,7 @@ function animate() {
   const pLerp = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-13.5 * dt));
   const pSlow = debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-9.5 * dt));
   poseSmooth.sitDrop += (sitDropY - poseSmooth.sitDrop) * pSlow;
-  poseSmooth.hopY += (hopY - poseSmooth.hopY) * (1.0 - Math.exp(-20.0 * dt));
+  poseSmooth.hopY += (hopY - poseSmooth.hopY) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-20.0 * dt)));
   poseSmooth.legLStride += (legLStrideX - poseSmooth.legLStride) * pLerp;
   poseSmooth.legRStride += (legRStrideX - poseSmooth.legRStride) * pLerp;
   poseSmooth.legLLift += (legLLift - poseSmooth.legLLift) * pLerp;
@@ -1723,7 +1917,7 @@ function animate() {
     chibiRoot.position.set(pgState.x, pgState.footY + (0.84 + poseSmooth.hopY + poseSmooth.sitDrop) * chibiScale, 0);
     chibiRoot.rotation.z = pgState.tumbleAngle || 0;
     shadowMesh.position.set(pgState.x, pgState.shadowY + 0.005, 0);
-    const shScale = Math.max(0.36, 1.0 - pgState.heightAboveShadow * 0.46) * chibiScale * (pgState.state === 'SIT' ? 0.86 : 1.0);
+    const shScale = Math.max(0.36, 1.0 - (pgState.heightAboveShadow + poseSmooth.hopY * chibiScale) * 0.46) * chibiScale * (pgState.state === 'SIT' ? 0.86 : 1.0);
     shadowMesh.scale.set(shScale, shScale, 1);
   } else {
     chibiRoot.position.set(rx, ry + poseSmooth.hopY + poseSmooth.sitDrop, 0);
@@ -1873,7 +2067,8 @@ function animate() {
   const armRSway = armRSpring.step(dt);
   const ah = ahogeSpring.step(dt);
 
-  tailL1.target = tailR1.target = -bodyX * 0.12 - turnYaw * 0.18;
+  tailL1.target = -bodyX * 0.12 - turnYaw * 0.18 - danceTailFlare;
+  tailR1.target = -bodyX * 0.12 - turnYaw * 0.18 + danceTailFlare;
   const tL1 = tailL1.step(dt);
   const tR1 = tailR1.step(dt);
   tailL2.target = tL1 * 1.25;
@@ -1900,6 +2095,7 @@ function animate() {
   walkLegL.passingMesh.visible = legLMode === 'walk_passing';
   walkLegL.pushMesh.visible    = legLMode === 'walk_push';
   walkLegL.sitMesh.visible     = legLMode === 'sit';
+  walkLegL.danceKickMesh.visible = legLMode === 'dance_kick';
   walkLegL.contactMesh.renderOrder = walkLegL.passingMesh.renderOrder = walkLegL.pushMesh.renderOrder = legLOrder;
   walkLegL.setTint(legLOrder === Z.LEG_BACK ? 0.84 : 1.0);
 
@@ -1908,6 +2104,7 @@ function animate() {
   walkLegR.passingMesh.visible = legRMode === 'walk_passing';
   walkLegR.pushMesh.visible    = legRMode === 'walk_push';
   walkLegR.sitMesh.visible     = legRMode === 'sit';
+  walkLegR.danceKickMesh.visible = legRMode === 'dance_kick';
   walkLegR.contactMesh.renderOrder = walkLegR.passingMesh.renderOrder = walkLegR.pushMesh.renderOrder = legROrder;
   walkLegR.setTint(legROrder === Z.LEG_BACK ? 0.84 : 1.0);
 
@@ -1939,21 +2136,30 @@ function animate() {
   matArmL.uniforms.uScaleX.value = 1.0 + Math.max(0, turnYaw) * 0.04 - Math.max(0, -turnYaw) * 0.18;
   matArmR.uniforms.uScaleX.value = 1.0 + Math.max(0, -turnYaw) * 0.04 - Math.max(0, turnYaw) * 0.18;
 
-  const showWalkL = useWalkArms && !useWaveArmL && armLPullMag <= 0.03;
-  const showWalkR = useWalkArms && !useWaveArmR && armRPullMag <= 0.03;
-  meshArmL.visible = !useWaveArmL && !showWalkL;
+  const showCheerL = useCheerArmL && armLPullMag <= 0.03;
+  const showCheerR = useCheerArmR && armRPullMag <= 0.03;
+  const showWalkL = useWalkArms && !useWaveArmL && !showCheerL && armLPullMag <= 0.03;
+  const showWalkR = useWalkArms && !useWaveArmR && !showCheerR && armRPullMag <= 0.03;
+  const showWaveL = useWaveArmL && !showCheerL && armLPullMag <= 0.03;
+  const showWaveR = useWaveArmR && !showCheerR && armRPullMag <= 0.03;
+
+  meshArmL.visible = !showWaveL && !showWalkL && !showCheerL;
   walkArmL.visible = showWalkL;
   walkArmL.scale.set(walkArmSign, 1, 1);
   walkArmL.renderOrder = walkArmSign > 0 ? Z.ARM_NEAR : Z.ARM_BACK;
   matWalkArmL.uniforms.uTint.value = walkArmSign > 0 ? 1.0 : 0.85;
-  waveArmL.grp.visible = useWaveArmL;
+  cheerArmL.visible = showCheerL;
+  waveArmL.grp.visible = showWaveL;
+  waveArmL.setHandPose(waveHandLPose);
 
-  meshArmR.visible = !useWaveArmR && !showWalkR;
+  meshArmR.visible = !showWaveR && !showWalkR && !showCheerR;
   walkArmR.visible = showWalkR;
   walkArmR.scale.set(walkArmSign, 1, 1);
   walkArmR.renderOrder = walkArmSign > 0 ? Z.ARM_BACK : Z.ARM_NEAR;
   matWalkArmR.uniforms.uTint.value = walkArmSign > 0 ? 0.85 : 1.0;
-  waveArmR.grp.visible = useWaveArmR;
+  cheerArmR.visible = showCheerR;
+  waveArmR.grp.visible = showWaveR;
+  waveArmR.setHandPose(waveHandRPose);
 
   armLBone.rotation.z += (armLBaseRot + bodyX * 0.13 + armLSway * 0.35 - armLBone.rotation.z) * jLerp;
   armRBone.rotation.z += (armRBaseRot + bodyX * 0.13 + armRSway * 0.35 - armRBone.rotation.z) * jLerp;
@@ -2120,6 +2326,15 @@ function animate() {
   matFxSparkles.uniforms.uOpacity.value = exprState.fxSparkles * (0.86 + 0.14 * sTwinkle);
   fxSparklesMesh.position.set(0.50 + angleX * 0.018, 0.68 + angleY * 0.015 + Math.sin(t * 2.9) * 0.018, 0);
   fxSparklesMesh.scale.setScalar(0.93 + sTwinkle * 0.09);
+
+  // Beat-synced floating musical notes FX during Cute Dance (clear of twin-tail bows & hearts!)
+  const musicGoal = (activeMode === 'dance' && exprState.fxHearts < 0.25) ? 1.0 : 0.0;
+  fxMusicOpacity += (musicGoal - fxMusicOpacity) * eLerp;
+  const mBeat = Math.sin(t * 6.283);
+  matFxMusic.uniforms.uOpacity.value = fxMusicOpacity * (0.88 + 0.12 * Math.sin(t * 4.8));
+  fxMusicMesh.position.set(-0.55 + angleX * 0.018 + Math.sin(t * 3.1) * 0.016, 0.71 + angleY * 0.015 + mBeat * 0.022, 0);
+  fxMusicMesh.rotation.z = Math.sin(t * 3.14) * 0.11;
+  fxMusicMesh.scale.setScalar(0.94 + Math.abs(mBeat) * 0.09);
 
   // Ahoge & anchored curved twin-tails
   const ahPullMag = Math.hypot(pAhoge.x, pAhoge.y);
