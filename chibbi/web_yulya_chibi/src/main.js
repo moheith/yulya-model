@@ -275,10 +275,10 @@ const fistHandW = 42 * PX, fistHandH = fistHandW / 0.9060;
 const peaceHandW = 41 * PX, peaceHandH = peaceHandW / 0.6619;
 const pointHandH = 62 * PX, pointHandW = pointHandH * 0.6548;
 const catpawHandW = 50 * PX, catpawHandH = catpawHandW / 1.1351;
-const flipoffHandW = 42 * PX, flipoffHandH = flipoffHandW / 0.5250;
+const flipoffHandH = 62 * PX, flipoffHandW = flipoffHandH * 0.7095;
 const thumbsupHandW = 54 * PX, thumbsupHandH = thumbsupHandW / 0.9591;
 const cheerArmW = 134 * PX, cheerArmH = cheerArmW / 1.2355;
-const shyArmW = 88 * PX, shyArmH = shyArmW / 1.1963;
+const shyArmW = 104 * PX, shyArmH = shyArmW / 1.1963;
 
 function buildWaveArmAttachment(sideSign) {
   const s = sideSign > 0 ? 'r' : 'l';
@@ -309,7 +309,7 @@ function buildWaveArmAttachment(sideSign) {
   const catpawMesh = new THREE.Mesh(makePivotedGeo(catpawHandW, catpawHandH, sideSign > 0 ? 0.32 : 0.68, 0.86), makeSpriteMat(`/rig_parts/part_hand_${s}_catpaw.png`));
   catpawMesh.renderOrder = Z.WAVE_HAND;
   catpawMesh.visible = false;
-  const flipoffMesh = new THREE.Mesh(makePivotedGeo(flipoffHandW, flipoffHandH, sideSign > 0 ? 0.54 : 0.46, 0.83), makeSpriteMat(`/rig_parts/part_hand_${s}_flipoff.png`));
+  const flipoffMesh = new THREE.Mesh(makePivotedGeo(flipoffHandW, flipoffHandH, sideSign > 0 ? 0.46 : 0.54, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_flipoff.png`));
   flipoffMesh.renderOrder = Z.WAVE_HAND;
   flipoffMesh.visible = false;
   const thumbsupMesh = new THREE.Mesh(makePivotedGeo(thumbsupHandW, thumbsupHandH, sideSign > 0 ? 0.42 : 0.58, 0.85), makeSpriteMat(`/rig_parts/part_hand_${s}_thumbsup.png`));
@@ -349,11 +349,11 @@ const cheerArmL = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.88, 0.81
 cheerArmL.renderOrder = Z.ARM_BACK;
 cheerArmL.visible = false;
 const shyUpperArmL = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.281, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_upper_l.png'));
-shyUpperArmL.position.set(4 * PX, -15 * PX, 0);
+shyUpperArmL.position.set(-5 * PX, -11 * PX, 0);
 shyUpperArmL.renderOrder = Z.ARM_BACK;
 shyUpperArmL.visible = false;
 const shyForeArmL = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.281, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_fore_l.png'));
-shyForeArmL.position.set(4 * PX, -15 * PX, 0);
+shyForeArmL.position.set(-5 * PX, -11 * PX, 0);
 shyForeArmL.renderOrder = Z.ARM_FRONT;
 shyForeArmL.visible = false;
 const waveArmL = buildWaveArmAttachment(-1);
@@ -374,11 +374,11 @@ const cheerArmR = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.12, 0.81
 cheerArmR.renderOrder = Z.ARM_BACK;
 cheerArmR.visible = false;
 const shyUpperArmR = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.719, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_upper_r.png'));
-shyUpperArmR.position.set(-4 * PX, -15 * PX, 0);
+shyUpperArmR.position.set(5 * PX, -11 * PX, 0);
 shyUpperArmR.renderOrder = Z.ARM_BACK;
 shyUpperArmR.visible = false;
 const shyForeArmR = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.719, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_fore_r.png'));
-shyForeArmR.position.set(-4 * PX, -15 * PX, 0);
+shyForeArmR.position.set(5 * PX, -11 * PX, 0);
 shyForeArmR.renderOrder = Z.ARM_FRONT;
 shyForeArmR.visible = false;
 const waveArmR = buildWaveArmAttachment(1);
@@ -2432,8 +2432,9 @@ function animate() {
   waveArmR.grp.visible = showWaveR;
   if (showWaveR) waveArmR.setHandPose(waveHandRPose);
 
-  armLBone.rotation.z += (armLBaseRot + bodyX * 0.13 + armLSway * 0.35 - armLBone.rotation.z) * jLerp;
-  armRBone.rotation.z += (armRBaseRot + bodyX * 0.13 + armRSway * 0.35 - armRBone.rotation.z) * jLerp;
+  const shySymmetric = showShyL && showShyR;
+  armLBone.rotation.z += ((shySymmetric ? armLBaseRot : armLBaseRot + bodyX * 0.13 + armLSway * 0.35) - armLBone.rotation.z) * jLerp;
+  armRBone.rotation.z += ((shySymmetric ? armRBaseRot : armRBaseRot + bodyX * 0.13 + armRSway * 0.35) - armRBone.rotation.z) * jLerp;
   armLBone.scale.set(1.0 + (poseSmooth.armLStretch - 1.0) * 0.35, poseSmooth.armLStretch, 1.0);
   armRBone.scale.set(1.0 + (poseSmooth.armRStretch - 1.0) * 0.35, poseSmooth.armRStretch, 1.0);
   waveArmL.handBone.rotation.z += (waveHandLRot - waveArmL.handBone.rotation.z) * jLerp;
