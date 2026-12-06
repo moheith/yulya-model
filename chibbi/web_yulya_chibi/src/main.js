@@ -102,6 +102,7 @@ const {
   makeLive2DEyeMat,
   makeCascadedTailMat,
   makeTurnViewWarpMat,
+  makeTurn360AtlasMat,
   makeTurnSideLegWarpMat,
   makeTurnSideArmWarpMat,
 } = shaders;
@@ -584,58 +585,17 @@ meshTailR.renderOrder = Z.TAILS;
 tailRBone.add(meshTailR);
 headBone.add(tailRBone);
 
-// 8-Angle 360° Living Turnaround Views (±45°, ±90°, ±135°, 180° — seamless cross-fade!)
+// Seamless 48-Angle (every 7.5°) Zero-Ghosting 360° Studio Turnaround Atlas (8x6, 512x576 per cell)
 const TURN_H = 1.715;
 const TURN_FLOOR_Y = -0.038;
-
-const matTurnF45R = makeTurnViewWarpMat('/rig_parts/turn_f45_r.png', 0.0);
-const meshTurnF45R = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7980, TURN_H, 0.5397, 1.0, 28, 36), matTurnF45R);
-meshTurnF45R.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnF45R.renderOrder = Z.TURN_BACK;
-meshTurnF45R.visible = false;
-groundPivot.add(meshTurnF45R);
-
-const matTurnF45L = makeTurnViewWarpMat('/rig_parts/turn_f45_l.png', 0.0);
-const meshTurnF45L = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7980, TURN_H, 1.0 - 0.5397, 1.0, 28, 36), matTurnF45L);
-meshTurnF45L.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnF45L.renderOrder = Z.TURN_BACK;
-meshTurnF45L.visible = false;
-groundPivot.add(meshTurnF45L);
-
-const matTurnSideR = makeTurnViewWarpMat('/rig_parts/turn_side_r.png', 1.0);
-const meshTurnSideR = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 0.6432, 1.0, 28, 36), matTurnSideR);
-meshTurnSideR.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnSideR.renderOrder = Z.TURN_BACK;
-meshTurnSideR.visible = false;
-groundPivot.add(meshTurnSideR);
-
-const matTurnSideL = makeTurnViewWarpMat('/rig_parts/turn_side_l.png', -1.0);
-const meshTurnSideL = new THREE.Mesh(makePivotedGeo(TURN_H * 0.5418, TURN_H, 1.0 - 0.6432, 1.0, 28, 36), matTurnSideL);
-meshTurnSideL.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnSideL.renderOrder = Z.TURN_BACK;
-meshTurnSideL.visible = false;
-groundPivot.add(meshTurnSideL);
-
-const matTurnB135R = makeTurnViewWarpMat('/rig_parts/turn_b135_r.png', 0.0);
-const meshTurnB135R = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7769, TURN_H, 0.5285, 1.0, 28, 36), matTurnB135R);
-meshTurnB135R.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnB135R.renderOrder = Z.TURN_BACK;
-meshTurnB135R.visible = false;
-groundPivot.add(meshTurnB135R);
-
-const matTurnB135L = makeTurnViewWarpMat('/rig_parts/turn_b135_l.png', 0.0);
-const meshTurnB135L = new THREE.Mesh(makePivotedGeo(TURN_H * 0.7769, TURN_H, 1.0 - 0.5285, 1.0, 28, 36), matTurnB135L);
-meshTurnB135L.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnB135L.renderOrder = Z.TURN_BACK;
-meshTurnB135L.visible = false;
-groundPivot.add(meshTurnB135L);
-
-const matTurnBack = makeTurnViewWarpMat('/rig_parts/turn_back.png', 0.0);
-const meshTurnBack = new THREE.Mesh(makePivotedGeo(TURN_H * 0.8657, TURN_H, 0.4996, 1.0, 28, 36), matTurnBack);
-meshTurnBack.position.set(0, TURN_FLOOR_Y, 0);
-meshTurnBack.renderOrder = Z.TURN_BACK;
-meshTurnBack.visible = false;
-groundPivot.add(meshTurnBack);
+const TURN360_H = 1.900;
+const TURN360_W = TURN360_H * (512 / 576);
+const matTurn360 = makeTurn360AtlasMat('/rig_parts/turn_360_atlas.webp', 8, 6);
+const meshTurn360 = new THREE.Mesh(makePivotedGeo(TURN360_W, TURN360_H, 0.50, 566 / 576, 28, 36), matTurn360);
+meshTurn360.position.set(0, TURN_FLOOR_Y, 0);
+meshTurn360.renderOrder = Z.TURN_FRONT;
+meshTurn360.visible = false;
+groundPivot.add(meshTurn360);
 
 // Unflipped turnaround hitbox anchor (local (0,0) = exact boot sole in turn views & sprint)
 const turnHitAnchor = new THREE.Group();
@@ -703,7 +663,7 @@ sprintBodyBone.add(sprintArmBBone, sprintLegBBone, sprintLegFBone, meshSprintBod
 
 const hitTargets = [
   meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR,
-  meshTurnF45R, meshTurnF45L, meshTurnSideR, meshTurnSideL, meshTurnB135R, meshTurnB135L, meshTurnBack,
+  meshTurn360,
   meshSprintBody, meshSprintLegF, meshSprintArmF,
 ];
 
@@ -786,14 +746,29 @@ function setExpression(name, tempSec = 0) {
 }
 
 function setMode(mode) {
+  const wasTurn = activeMode === 'turn';
   activeMode = mode;
+  if (wasTurn && mode !== 'turn') {
+    turnSlider.value = String(Math.round(manualTurnDeg));
+    turnValEl.textContent = `${Math.round(manualTurnDeg)}°`;
+  }
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
   if (mode === 'wave') {
     setExpression('wink_l', 0); blushTarget = 0.55; squishSpring.impulse(0.55); ahogeSpring.impulse(3.8);
   } else if (mode === 'walk') {
     setExpression('relaxed', 0); blushTarget = 0.24; squishSpring.impulse(0.45); ahogeSpring.impulse(2.4);
   } else if (mode === 'turn') {
-    setExpression('relaxed', 0); blushTarget = 0.20; squishSpring.impulse(0.32); ahogeSpring.impulse(2.2);
+    turnSpinDeg = 0;
+    manualTurnDeg = 0;
+    smoothTurnDeg = 0;
+    prevSmoothTurnDeg = 0;
+    turnSlider.value = '0';
+    turnValEl.textContent = '0°';
+    if (playground.state === 'SIT' || playground.state === 'WALK') {
+      playground.state = 'IDLE';
+      playground.vx = 0;
+    }
+    setExpression('relaxed', 0); blushTarget = 0.20; squishSpring.impulse(0.28); ahogeSpring.impulse(2.0);
   } else if (mode === 'hop') {
     setExpression('happy', 0); blushTarget = 0.68; burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65);
   } else if (mode === 'dance') {
@@ -1338,7 +1313,11 @@ togBlush.onclick = () => { extraBlushEnabled = !extraBlushEnabled; togBlush.clas
 
 bounceSlider.addEventListener('input', (e) => { bounceScale = parseFloat(e.target.value) / 100; bounceValEl.textContent = `${Math.round(bounceScale * 100)}%`; });
 depthSlider.addEventListener('input', (e) => { parallaxScale = parseFloat(e.target.value) / 100; depthValEl.textContent = `${Math.round(parallaxScale * 100)}%`; });
-turnSlider.addEventListener('input', (e) => { manualTurnDeg = parseFloat(e.target.value); turnValEl.textContent = `${Math.round(manualTurnDeg)}°`; });
+turnSlider.addEventListener('input', (e) => {
+  if (activeMode === 'turn') setMode('idle');
+  manualTurnDeg = parseFloat(e.target.value);
+  turnValEl.textContent = `${Math.round(manualTurnDeg)}°`;
+});
 eyeOpenSlider.addEventListener('input', (e) => { manualEyeOpen = parseFloat(e.target.value) / 100; eyeOpenValEl.textContent = `${Math.round(manualEyeOpen * 100)}%`; });
 
 function ensurePlaygroundView() {
@@ -1471,6 +1450,8 @@ window.__chibiDebug = {
     talkGazeY: +lipSync.talkGazeY.toFixed(4),
     talkWinkL: +lipSync.talkWinkL.toFixed(3),
     shyVisible: shyForeArmL.visible,
+    turnDeg: +smoothTurnDeg.toFixed(1),
+    turnCell: meshTurn360.visible ? (Math.round((((smoothTurnDeg % 360) + 360) % 360) / 7.5) % 48) : -1,
   }),
 };
 
@@ -1511,6 +1492,7 @@ let walkPhase = 0;
 let sprintPhase = 0;
 let sitKickPhase = 0;
 let dancePhase = 0;
+let turnSpinDeg = 0;
 let danceUserExprLock = false;
 let fxMusicOpacity = 0;
 let fxAngerOpacity = 0;
@@ -1728,6 +1710,21 @@ function animate() {
     modeTilt = movingHoriz ? -f * 0.06 : 0.0;
     tailL1.impulse((-pgState.vx * 0.020 + pgState.vy * 0.013) * bounceScale);
     tailR1.impulse((-pgState.vx * 0.020 - pgState.vy * 0.013) * bounceScale);
+  } else if (activeMode === 'turn') {
+    // Dedicated, steady, single-speed 360° turntable spin (never interrupted by Playground walk/sit!)
+    if (debugTimeOverride !== null) {
+      turnSpinDeg = ((t * 50.0) % 360.0 + 360.0) % 360.0;
+    } else {
+      turnSpinDeg = (turnSpinDeg + dt * 50.0) % 360.0;
+    }
+    modeTurnDeg = turnSpinDeg > 180.0 ? turnSpinDeg - 360.0 : turnSpinDeg;
+    hopY = Math.abs(Math.sin(t * 2.4)) * 0.010 * bounceScale;
+    squishSpring.target = Math.sin(t * 2.8) * 0.020 * bounceScale;
+    if (frameCount % 2 === 0) {
+      const dispDeg = Math.round(modeTurnDeg);
+      turnSlider.value = String(dispDeg);
+      turnValEl.textContent = `${dispDeg}°`;
+    }
   } else if (activeMode === 'sit' || (pgState && pgState.state === 'SIT')) {
     forceUngrounded = true;
     // Drop thighs neatly over elevated boxes (-0.22), or keep boots cleanly grounded above hint bar on floor (-0.06)!
@@ -1842,12 +1839,6 @@ function animate() {
     modeBodyX = 0.16 + sL * 0.10;
     modeBodyZ = 0.11 + sL * 0.09;
     modeTilt = -0.04 - sL * 0.040;
-  } else if (activeMode === 'turn') {
-    const rawDeg = (t * 56.0) % 360.0;
-    modeTurnDeg = rawDeg > 180.0 ? rawDeg - 360.0 : rawDeg;
-    hopY = Math.abs(Math.sin(t * 2.8)) * 0.016 * bounceScale;
-    squishSpring.target = Math.sin(t * 3.4) * 0.035 * bounceScale;
-    if (frameCount % 3 === 0) turnValEl.textContent = `${Math.round(modeTurnDeg)}°`;
   } else if (activeMode === 'dance') {
     // 8.0-second 4-phrase anime idol dance choreography matched 1:1 to Flow preview (`preview_cute_dance.mp4`)!
     forceUngrounded = true;
@@ -2249,55 +2240,42 @@ function animate() {
     shadowMesh.scale.set(shScale, shScale, 1);
   }
 
-  // Step body/hair springs & smooth 8-angle 360° viewpoint cross-fading!
+  // Step body/hair springs & smooth single-frame 48-angle (7.5°) 360° studio turnaround (zero double-ghosting!)
   const sq = squishSpring.step(dt);
   const hSq = headSquishSpring.step(dt);
 
-  const targetTurnDeg = wrapDeg(manualTurnDeg + modeTurnDeg);
+  const targetTurnDeg = activeMode === 'turn' ? modeTurnDeg : wrapDeg(manualTurnDeg + modeTurnDeg);
   const turnDelta = wrapDeg(targetTurnDeg - smoothTurnDeg);
   prevSmoothTurnDeg = smoothTurnDeg;
-  if (debugTimeOverride !== null) {
+  if (debugTimeOverride !== null || activeMode === 'turn') {
     smoothTurnDeg = targetTurnDeg;
   } else {
-    smoothTurnDeg = wrapDeg(smoothTurnDeg + turnDelta * (1.0 - Math.exp(-13.5 * dt)));
+    smoothTurnDeg = wrapDeg(smoothTurnDeg + turnDelta * (1.0 - Math.exp(-14.0 * dt)));
   }
   const turnVelDeg = wrapDeg(smoothTurnDeg - prevSmoothTurnDeg) / Math.max(dt, 0.008);
-  const spinHairWhip = THREE.MathUtils.clamp(-turnVelDeg * 0.0028, -0.55, 0.55);
-  if (Math.abs(turnVelDeg) > 12) {
-    ahogeSpring.impulse(THREE.MathUtils.clamp(-turnVelDeg * 0.004, -0.6, 0.6) * bounceScale);
+  const spinHairWhip = THREE.MathUtils.clamp(-turnVelDeg * 0.0022, -0.45, 0.45);
+  if (Math.abs(turnVelDeg) > 16) {
+    ahogeSpring.impulse(THREE.MathUtils.clamp(-turnVelDeg * 0.003, -0.45, 0.45) * bounceScale);
   }
 
   const absDeg = Math.abs(smoothTurnDeg);
   const turnSign = smoothTurnDeg >= 0 ? 1 : -1;
 
-  const showFront = absDeg < 30.0;
-  const showSideSprint = !showFront && absDeg >= 52.0 && absDeg <= 130.0 && pgState && pgState.state === 'WALK' && pgState.sprintBlend > 0.26 && manualTurnDeg === 0;
+  // During active 360° Spin, keep the 48-angle atlas seamless across 0°/360°; otherwise show full Live2D Front Rig near 0°!
+  const showFront = activeMode !== 'turn' && absDeg < 11.0;
+  const showSideSprint = !showFront && activeMode !== 'turn' && absDeg >= 52.0 && absDeg <= 130.0 && pgState && pgState.state === 'WALK' && pgState.sprintBlend > 0.26 && manualTurnDeg === 0;
 
   hipsBone.visible = showFront;
   sprintGroup.visible = showSideSprint;
+  meshTurn360.visible = !showFront && !showSideSprint;
 
-  // Hide all 7 turnaround meshes first, then light up active cross-fade pair smoothly!
-  const turnViews = [
-    { mesh: meshTurnF45R,  mat: matTurnF45R,  tag: 'f45_r',  center: 45,  sign:  1 },
-    { mesh: meshTurnF45L,  mat: matTurnF45L,  tag: 'f45_l',  center: 45,  sign: -1 },
-    { mesh: meshTurnSideR, mat: matTurnSideR, tag: 'side_r', center: 90,  sign:  1 },
-    { mesh: meshTurnSideL, mat: matTurnSideL, tag: 'side_l', center: 90,  sign: -1 },
-    { mesh: meshTurnB135R, mat: matTurnB135R, tag: 'b135_r', center: 135, sign:  1 },
-    { mesh: meshTurnB135L, mat: matTurnB135L, tag: 'b135_l', center: 135, sign: -1 },
-    { mesh: meshTurnBack,  mat: matTurnBack,  tag: 'back',   center: 180, sign:  0 },
-  ];
-  for (const tv of turnViews) {
-    tv.mesh.visible = false;
-    tv.mat.uniforms.uOpacity.value = 0.0;
-  }
-
-  const frontDegYaw = THREE.MathUtils.clamp(smoothTurnDeg / 30.0, -1.05, 1.05);
+  const frontDegYaw = THREE.MathUtils.clamp(smoothTurnDeg / 18.0, -0.85, 0.85);
   const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + poseSmooth.modeTurnYaw, -1.05, 1.05);
   let dominantTurnTag = 'back';
 
   if (showFront) {
-    const fFrac = Math.min(1.0, absDeg / 30.0);
-    hipsBone.scale.set(1.0 - fFrac * fFrac * 0.08, 1.0, 1.0);
+    const fFrac = Math.min(1.0, absDeg / 15.0);
+    hipsBone.scale.set(1.0 - fFrac * fFrac * 0.04, 1.0, 1.0);
   } else if (showSideSprint) {
     // High-energy articulated 90° anime sprint cycle with integrated speed-coupled stride phase!
     const f = pgState.facing >= 0 ? 1 : -1;
@@ -2334,45 +2312,44 @@ function animate() {
     matSprintBody.uniforms.uPullL.value.set(tailActivePull.x * f, tailActivePull.y);
     matSprintBody.uniforms.uPullAhoge.value.set(pAhoge.x * f, pAhoge.y);
   } else {
-    // Seamless 8-angle cross-fade weights across 45° <-> 90° <-> 135° <-> 180° (zero hard pop!)
-    const FADE = 9.5;
-    const b1 = smoothstep01(67.5 - FADE, 67.5 + FADE, absDeg);
-    const b2 = smoothstep01(112.5 - FADE, 112.5 + FADE, absDeg);
-    const b3 = smoothstep01(157.5 - FADE, 157.5 + FADE, absDeg);
-    const w45  = 1.0 - b1;
-    const w90  = b1 * (1.0 - b2);
-    const w135 = b2 * (1.0 - b3);
-    const w180 = b3;
+    // Crisp single-frame 48-angle (every 7.5°) 360° turntable atlas — ZERO double-vision ghosting!
+    const deg360 = ((smoothTurnDeg % 360.0) + 360.0) % 360.0;
+    const cellIdx = Math.round(deg360 / 7.5) % 48;
+    const col = cellIdx % 8;
+    const row = Math.floor(cellIdx / 8);
 
-    const weights = [
-      { tv: turnSign > 0 ? turnViews[0] : turnViews[1], w: w45 },
-      { tv: turnSign > 0 ? turnViews[2] : turnViews[3], w: w90 },
-      { tv: turnSign > 0 ? turnViews[4] : turnViews[5], w: w135 },
-      { tv: turnViews[6],                               w: w180 },
-    ];
-    let bestW = -1;
-    for (const { tv, w } of weights) {
-      if (w > bestW) { bestW = w; dominantTurnTag = tv.tag; }
-      if (w < 0.01) continue;
-      tv.mesh.visible = true;
-      tv.mesh.renderOrder = w >= 0.5 ? Z.TURN_FRONT : Z.TURN_BACK;
-      const angOff = (tv.center === 180 ? (180.0 - absDeg) : (absDeg - tv.center)) / 26.0;
-      const offSign = tv.center === 180 ? turnSign : -turnSign;
-      tv.mesh.scale.set(1.0 - Math.min(1.0, angOff * angOff) * 0.08, 1.0, 1.0);
-      tv.mesh.rotation.z = offSign * angOff * 0.024;
-      // Gamma-compensated alpha keeps total silhouette crisp & opaque during 50/50 transitions
-      tv.mat.uniforms.uOpacity.value = Math.min(1.0, Math.pow(w, 0.62));
-      tv.mat.uniforms.uTime.value = t;
-      tv.mat.uniforms.uBreath.value = breath;
-      tv.mat.uniforms.uSwayL.value = tailL1.value + spinHairWhip;
-      tv.mat.uniforms.uSwayR.value = tailR1.value + spinHairWhip;
-      tv.mat.uniforms.uAhoge.value = ahogeSpring.value;
-      const leanSign = tv.center >= 135 ? -1 : 1;
-      tv.mat.uniforms.uLeanX.value = bodySmooth.x * 0.38 * leanSign + angOff * 0.14 * turnSign;
-      tv.mat.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
-      tv.mat.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
-      tv.mat.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
+    // Map active angle cleanly to 360° interactive hitbox profile & hair wind mode
+    let hairMode = 0.0;
+    if (absDeg < 67.5) {
+      dominantTurnTag = turnSign >= 0 ? 'f45_r' : 'f45_l';
+    } else if (absDeg < 112.5) {
+      dominantTurnTag = turnSign >= 0 ? 'side_r' : 'side_l';
+      hairMode = turnSign >= 0 ? 1.0 : -1.0;
+    } else if (absDeg < 157.5) {
+      dominantTurnTag = turnSign >= 0 ? 'b135_r' : 'b135_l';
+    } else {
+      dominantTurnTag = 'back';
     }
+
+    // Subtle continuous inter-frame glide (±3.75° micro-parallax) keeps motion silky between 7.5° cells
+    const subOff = THREE.MathUtils.clamp(wrapDeg(deg360 - cellIdx * 7.5) / 7.5, -0.5, 0.5);
+    const leanSign = absDeg >= 135 ? -1 : 1;
+    meshTurn360.scale.set(1.0 - subOff * subOff * 0.015, 1.0, 1.0);
+    meshTurn360.rotation.z = -subOff * 0.008;
+
+    matTurn360.uniforms.uCellCol.value = col;
+    matTurn360.uniforms.uCellRow.value = row;
+    matTurn360.uniforms.uMode.value = hairMode;
+    matTurn360.uniforms.uOpacity.value = 1.0;
+    matTurn360.uniforms.uTime.value = t;
+    matTurn360.uniforms.uBreath.value = breath;
+    matTurn360.uniforms.uSwayL.value = tailL1.value + spinHairWhip;
+    matTurn360.uniforms.uSwayR.value = tailR1.value + spinHairWhip;
+    matTurn360.uniforms.uAhoge.value = ahogeSpring.value;
+    matTurn360.uniforms.uLeanX.value = bodySmooth.x * 0.34 * leanSign + subOff * 0.06;
+    matTurn360.uniforms.uPullL.value.set(pTailL.x, pTailL.y);
+    matTurn360.uniforms.uPullR.value.set(pTailR.x, pTailR.y);
+    matTurn360.uniforms.uPullAhoge.value.set(pAhoge.x, pAhoge.y);
   }
 
   // Step Live2D vowel viseme & expressive talking head/eye engine BEFORE head/body/eye transforms

@@ -754,6 +754,108 @@ export function createRigShaders(renderer) {
     });
   }
 
+  /** Single-frame zero-ghosting 48-angle (8x6) 360° turntable atlas shader with living hair/breath deformation. */
+  function makeTurn360AtlasMat(url, cols = 8, rows = 6) {
+    const tex = loadTex(url);
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTex: { value: tex },
+        uCols: { value: cols },
+        uRows: { value: rows },
+        uCellCol: { value: 0.0 },
+        uCellRow: { value: 0.0 },
+        uTime: { value: 0 },
+        uBreath: { value: 0 },
+        uSwayL: { value: 0 },
+        uSwayR: { value: 0 },
+        uAhoge: { value: 0 },
+        uLeanX: { value: 0 },
+        uMode: { value: 0 }, // +1 = Side R, -1 = Side L, 0 = Front/Back/3-4
+        uPullL: { value: new THREE.Vector2(0, 0) },
+        uPullR: { value: new THREE.Vector2(0, 0) },
+        uPullAhoge: { value: new THREE.Vector2(0, 0) },
+        uTint: { value: 1.0 },
+        uOpacity: { value: 1.0 },
+      },
+      vertexShader: `
+        uniform float uTime, uBreath, uSwayL, uSwayR, uAhoge, uLeanX, uMode;
+        uniform vec2 uPullL, uPullR, uPullAhoge;
+        varying vec2 vLocalUv;
+        void main() {
+          vLocalUv = uv;
+          vec3 pos = position;
+
+          float bodyMask = smoothstep(0.14, 0.42, uv.y);
+          float upperMask = smoothstep(0.24, 0.82, uv.y);
+          pos.y += uBreath * 0.012 * bodyMask;
+          pos.x += uLeanX * 0.028 * upperMask * upperMask;
+
+          float tailDist = clamp((0.76 - uv.y) / 0.62, 0.0, 1.0);
+          float tailBend = tailDist * tailDist;
+          float pullArc = pow(clamp((0.80 - uv.y) / 0.64, 0.0, 1.0), 1.30);
+          float breezeL = sin(uTime * 2.2 - tailDist * 3.1 - 0.6) * 0.018;
+          float breezeR = sin(uTime * 2.2 - tailDist * 3.1 + 0.6) * 0.018;
+
+          if (uMode > 0.5) {
+            float swayMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+            float pullMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.81, 0.68, uv.y);
+            float dx = (uSwayL * 0.14 + breezeL) * tailBend * swayMask;
+            pos.x += dx + uPullL.x * pullArc * 0.48 * pullMask;
+            pos.y += uPullL.y * pullArc * 0.34 * pullMask - abs(dx) * 0.12;
+          } else if (uMode < -0.5) {
+            float swayMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+            float pullMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.81, 0.68, uv.y);
+            float dx = (uSwayR * 0.14 + breezeR) * tailBend * swayMask;
+            pos.x += dx + uPullR.x * pullArc * 0.48 * pullMask;
+            pos.y += uPullR.y * pullArc * 0.34 * pullMask - abs(dx) * 0.12;
+          } else {
+            float handClear = 0.068 * exp(-pow((uv.y - 0.31) / 0.09, 2.0));
+            float leftEdge  = 0.315 - handClear;
+            float rightEdge = 0.685 + handClear;
+            float swayL = smoothstep(leftEdge + 0.025, leftEdge - 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+            float swayR = smoothstep(rightEdge - 0.025, rightEdge + 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+            float pullMaskL = smoothstep(leftEdge + 0.015, leftEdge - 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
+            float pullMaskR = smoothstep(rightEdge - 0.015, rightEdge + 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
+            float dxL = (uSwayL * 0.13 + breezeL) * tailBend * swayL;
+            float dxR = (uSwayR * 0.13 + breezeR) * tailBend * swayR;
+            pos.x += dxL + dxR + uPullL.x * pullArc * 0.46 * pullMaskL + uPullR.x * pullArc * 0.46 * pullMaskR;
+            pos.y += uPullL.y * pullArc * 0.34 * pullMaskL + uPullR.y * pullArc * 0.34 * pullMaskR - (abs(dxL) + abs(dxR)) * 0.12;
+          }
+
+          float ahMask = smoothstep(0.905, 0.965, uv.y);
+          pos.x += (uAhoge * 0.022 + sin(uTime * 3.1) * 0.007 + uPullAhoge.x * 0.26) * ahMask;
+          pos.y += uPullAhoge.y * 0.22 * ahMask;
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uTex;
+        uniform float uCols, uRows, uCellCol, uCellRow, uTint, uOpacity;
+        varying vec2 vLocalUv;
+        void main() {
+          vec2 inset = vec2(0.0012, 0.0012);
+          vec2 safeUv = clamp(vLocalUv, inset, 1.0 - inset);
+          float u = (uCellCol + safeUv.x) / uCols;
+          float v = ((uRows - 1.0 - uCellRow) + safeUv.y) / uRows;
+          vec4 c = texture2D(uTex, vec2(u, v));
+          c.rgb *= uTint;
+          c.a *= uOpacity;
+          if (c.a < 0.012) discard;
+          gl_FragColor = c;
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+  }
+
   /** Layered 90° Side-Sprint leg shader with articulated hip pivot + subtle knee kickbend. */
   function makeTurnSideLegWarpMat(url, tint = 1.0) {
     return new THREE.ShaderMaterial({
@@ -824,6 +926,7 @@ export function createRigShaders(renderer) {
     makeLive2DEyeMat,
     makeCascadedTailMat,
     makeTurnViewWarpMat,
+    makeTurn360AtlasMat,
     makeTurnSideLegWarpMat,
     makeTurnSideArmWarpMat,
   };
