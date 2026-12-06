@@ -294,7 +294,7 @@ function buildWaveArmAttachment(sideSign) {
   const fistMesh = new THREE.Mesh(makePivotedGeo(fistHandW, fistHandH, 0.50, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_fist.png`));
   fistMesh.renderOrder = Z.WAVE_HAND;
   fistMesh.visible = false;
-  const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.54 : 0.46, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
+  const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.46 : 0.54, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
   peaceMesh.renderOrder = Z.WAVE_HAND;
   peaceMesh.visible = false;
   handBone.add(handMesh, fistMesh, peaceMesh);
