@@ -275,17 +275,17 @@ const fistHandW = 42 * PX, fistHandH = fistHandW / 0.9060;
 const peaceHandW = 41 * PX, peaceHandH = peaceHandW / 0.6619;
 const pointHandH = 62 * PX, pointHandW = pointHandH * 0.6548;
 const catpawHandW = 50 * PX, catpawHandH = catpawHandW / 1.1351;
+const flipoffHandW = 42 * PX, flipoffHandH = flipoffHandW / 0.5250;
+const thumbsupHandW = 54 * PX, thumbsupHandH = thumbsupHandW / 0.9591;
 const cheerArmW = 134 * PX, cheerArmH = cheerArmW / 1.2355;
-const shyArmW = 94 * PX, shyArmH = shyArmW / 1.1963;
-const thuArmW = 90 * PX, thuArmH = thuArmW / 1.1700;
-const flipArmW = 94 * PX, flipArmH = flipArmW / 0.7953;
+const shyArmW = 88 * PX, shyArmH = shyArmW / 1.1963;
 
 function buildWaveArmAttachment(sideSign) {
   const s = sideSign > 0 ? 'r' : 'l';
   const pivU = sideSign > 0 ? 0.20 : 0.80;
   const pivV = 0.24;
-  const sockU = sideSign > 0 ? 0.86 : 0.14;
-  const sockV = 0.35;
+  const sockU = sideSign > 0 ? 0.851 : 0.149;
+  const sockV = 0.348;
 
   const grp = new THREE.Group();
   grp.visible = false;
@@ -297,30 +297,39 @@ function buildWaveArmAttachment(sideSign) {
   handBone.position.set((sockU - pivU) * waveSlvW, (pivV - sockV) * waveSlvH, 0);
   const handMesh = new THREE.Mesh(makePivotedGeo(waveHandW, waveHandH, 0.50, 0.84), makeSpriteMat(`/rig_parts/part_hand_${s}_wave.png`));
   handMesh.renderOrder = Z.WAVE_HAND;
-  const fistMesh = new THREE.Mesh(makePivotedGeo(fistHandW, fistHandH, 0.50, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_fist.png`));
+  const fistMesh = new THREE.Mesh(makePivotedGeo(fistHandW, fistHandH, 0.50, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_fist.png`));
   fistMesh.renderOrder = Z.WAVE_HAND;
   fistMesh.visible = false;
-  const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.46 : 0.54, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
+  const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.46 : 0.54, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
   peaceMesh.renderOrder = Z.WAVE_HAND;
   peaceMesh.visible = false;
-  const pointMesh = new THREE.Mesh(makePivotedGeo(pointHandW, pointHandH, sideSign > 0 ? 0.42 : 0.58, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_point.png`));
+  const pointMesh = new THREE.Mesh(makePivotedGeo(pointHandW, pointHandH, sideSign > 0 ? 0.42 : 0.58, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_point.png`));
   pointMesh.renderOrder = Z.WAVE_HAND;
   pointMesh.visible = false;
-  const catpawMesh = new THREE.Mesh(makePivotedGeo(catpawHandW, catpawHandH, sideSign > 0 ? 0.32 : 0.68, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_catpaw.png`));
+  const catpawMesh = new THREE.Mesh(makePivotedGeo(catpawHandW, catpawHandH, sideSign > 0 ? 0.32 : 0.68, 0.86), makeSpriteMat(`/rig_parts/part_hand_${s}_catpaw.png`));
   catpawMesh.renderOrder = Z.WAVE_HAND;
   catpawMesh.visible = false;
-  handBone.add(handMesh, fistMesh, peaceMesh, pointMesh, catpawMesh);
+  const flipoffMesh = new THREE.Mesh(makePivotedGeo(flipoffHandW, flipoffHandH, sideSign > 0 ? 0.54 : 0.46, 0.83), makeSpriteMat(`/rig_parts/part_hand_${s}_flipoff.png`));
+  flipoffMesh.renderOrder = Z.WAVE_HAND;
+  flipoffMesh.visible = false;
+  const thumbsupMesh = new THREE.Mesh(makePivotedGeo(thumbsupHandW, thumbsupHandH, sideSign > 0 ? 0.42 : 0.58, 0.85), makeSpriteMat(`/rig_parts/part_hand_${s}_thumbsup.png`));
+  thumbsupMesh.rotation.z = sideSign > 0 ? -0.24 : 0.24;
+  thumbsupMesh.renderOrder = Z.WAVE_HAND;
+  thumbsupMesh.visible = false;
+  handBone.add(handMesh, fistMesh, peaceMesh, pointMesh, catpawMesh, flipoffMesh, thumbsupMesh);
 
   const cuffMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave_cuff.png`));
   cuffMesh.renderOrder = Z.WAVE_CUFF;
 
   grp.add(slvMesh, handBone, cuffMesh);
   const setHandPose = (pose) => {
-    handMesh.visible   = pose === 'open';
-    fistMesh.visible   = pose === 'fist';
-    peaceMesh.visible  = pose === 'peace';
-    pointMesh.visible  = pose === 'point';
-    catpawMesh.visible = pose === 'catpaw';
+    handMesh.visible     = pose === 'open';
+    fistMesh.visible     = pose === 'fist';
+    peaceMesh.visible    = pose === 'peace';
+    pointMesh.visible    = pose === 'point';
+    catpawMesh.visible   = pose === 'catpaw';
+    flipoffMesh.visible  = pose === 'flipoff';
+    thumbsupMesh.visible = pose === 'thumbsup';
   };
   return { grp, handBone, setHandPose };
 }
@@ -339,20 +348,16 @@ walkArmL.visible = false;
 const cheerArmL = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.88, 0.81), makeSpriteMat('/rig_parts/part_arm_cheer_l.png'));
 cheerArmL.renderOrder = Z.ARM_BACK;
 cheerArmL.visible = false;
-const shyArmL = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.281, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_l.png'));
-shyArmL.position.set(-4 * PX, -10 * PX, 0);
-shyArmL.renderOrder = Z.ARM_FRONT;
-shyArmL.visible = false;
-const thumbsupArmL = new THREE.Mesh(makePivotedGeo(thuArmW, thuArmH, 0.227, 0.155), makeSpriteMat('/rig_parts/part_arm_thumbsup_l.png'));
-thumbsupArmL.position.set(2 * PX, -10 * PX, 0);
-thumbsupArmL.renderOrder = Z.ARM_FRONT;
-thumbsupArmL.visible = false;
-const flipoffArmL = new THREE.Mesh(makePivotedGeo(flipArmW, flipArmH, 0.845, 0.591), makeSpriteMat('/rig_parts/part_arm_flipoff_l.png'));
-flipoffArmL.position.set(4 * PX, -4 * PX, 0);
-flipoffArmL.renderOrder = Z.ARM_BACK;
-flipoffArmL.visible = false;
+const shyUpperArmL = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.281, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_upper_l.png'));
+shyUpperArmL.position.set(4 * PX, -15 * PX, 0);
+shyUpperArmL.renderOrder = Z.ARM_BACK;
+shyUpperArmL.visible = false;
+const shyForeArmL = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.281, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_fore_l.png'));
+shyForeArmL.position.set(4 * PX, -15 * PX, 0);
+shyForeArmL.renderOrder = Z.ARM_FRONT;
+shyForeArmL.visible = false;
 const waveArmL = buildWaveArmAttachment(-1);
-armLBone.add(meshArmL, walkArmL, cheerArmL, shyArmL, thumbsupArmL, flipoffArmL, waveArmL.grp);
+armLBone.add(meshArmL, walkArmL, cheerArmL, shyUpperArmL, shyForeArmL, waveArmL.grp);
 torsoBone.add(armLBone);
 
 const matArmR = makeArmWarpMat('/rig_parts/part_arm_r.png', 1.0, armLen);
@@ -368,20 +373,16 @@ walkArmR.visible = false;
 const cheerArmR = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.12, 0.81), makeSpriteMat('/rig_parts/part_arm_cheer_r.png'));
 cheerArmR.renderOrder = Z.ARM_BACK;
 cheerArmR.visible = false;
-const shyArmR = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.719, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_r.png'));
-shyArmR.position.set(4 * PX, -10 * PX, 0);
-shyArmR.renderOrder = Z.ARM_FRONT;
-shyArmR.visible = false;
-const thumbsupArmR = new THREE.Mesh(makePivotedGeo(thuArmW, thuArmH, 0.773, 0.155), makeSpriteMat('/rig_parts/part_arm_thumbsup_r.png'));
-thumbsupArmR.position.set(-2 * PX, -10 * PX, 0);
-thumbsupArmR.renderOrder = Z.ARM_FRONT;
-thumbsupArmR.visible = false;
-const flipoffArmR = new THREE.Mesh(makePivotedGeo(flipArmW, flipArmH, 0.155, 0.591), makeSpriteMat('/rig_parts/part_arm_flipoff_r.png'));
-flipoffArmR.position.set(-4 * PX, -4 * PX, 0);
-flipoffArmR.renderOrder = Z.ARM_BACK;
-flipoffArmR.visible = false;
+const shyUpperArmR = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.719, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_upper_r.png'));
+shyUpperArmR.position.set(-4 * PX, -15 * PX, 0);
+shyUpperArmR.renderOrder = Z.ARM_BACK;
+shyUpperArmR.visible = false;
+const shyForeArmR = new THREE.Mesh(makePivotedGeo(shyArmW, shyArmH, 0.719, 0.155), makeSpriteMat('/rig_parts/part_arm_shy_fore_r.png'));
+shyForeArmR.position.set(-4 * PX, -15 * PX, 0);
+shyForeArmR.renderOrder = Z.ARM_FRONT;
+shyForeArmR.visible = false;
 const waveArmR = buildWaveArmAttachment(1);
-armRBone.add(meshArmR, walkArmR, cheerArmR, shyArmR, thumbsupArmR, flipoffArmR, waveArmR.grp);
+armRBone.add(meshArmR, walkArmR, cheerArmR, shyUpperArmR, shyForeArmR, waveArmR.grp);
 torsoBone.add(armRBone);
 
 // Head bone + bare face base + 5-layer eyes + comic overlays + brows + 6 mouths + front bangs + ahoge + twin-tails
@@ -2008,16 +2009,17 @@ function animate() {
     if (furious) {
       useWaveArmL = useWaveArmR = true;
       waveHandLPose = waveHandRPose = 'flipoff';
-      armLBaseRot = -0.06 + tremor; armRBaseRot = 0.06 - tremor;
+      armLBaseRot = -0.28 + tremor; armRBaseRot = 0.28 - tremor;
+      waveHandLRot = 0.20 + tremor * 1.3; waveHandRRot = -0.20 - tremor * 1.3;
     } else {
       const reactRight = teasePullPart.endsWith('_l');
       const pose = fierce ? 'flipoff' : 'point';
       if (reactRight) {
         useWaveArmR = true; waveHandRPose = pose;
-        armRBaseRot = (pose === 'flipoff' ? 0.06 : 0.34) + tremor; waveHandRRot = -0.16 + tremor * 1.4;
+        armRBaseRot = 0.28 + tremor; waveHandRRot = -0.20 + tremor * 1.3;
       } else {
         useWaveArmL = true; waveHandLPose = pose;
-        armLBaseRot = (pose === 'flipoff' ? -0.06 : -0.34) + tremor; waveHandLRot = 0.16 + tremor * 1.4;
+        armLBaseRot = -0.28 + tremor; waveHandLRot = 0.20 + tremor * 1.3;
       }
     }
   } else if (gestureReact.timer > 0 && !pickedUp && activeMode !== 'dance') {
@@ -2027,31 +2029,32 @@ function animate() {
     if (gestureReact.kind === 'double_flipoff') {
       useWaveArmL = useWaveArmR = true;
       waveHandLPose = waveHandRPose = 'flipoff';
-      armLBaseRot = -0.06 + tremor; armRBaseRot = 0.06 - tremor;
+      armLBaseRot = -0.28 + tremor; armRBaseRot = 0.28 - tremor;
+      waveHandLRot = 0.20 + tremor * 1.4; waveHandRRot = -0.20 - tremor * 1.4;
       modeTilt += Math.sin(t * 16.0) * 0.04;
       squishSpring.target = (0.06 + Math.sin(t * 20.0) * 0.04) * bounceScale;
     } else if (gestureReact.kind === 'flipoff' || gestureReact.kind === 'point') {
       const p = gestureReact.kind;
       if (gestureReact.side > 0) {
         useWaveArmR = true; waveHandRPose = p;
-        armRBaseRot = (p === 'flipoff' ? 0.06 : 0.34) + tremor; waveHandRRot = -0.14 + tremor * 1.4;
+        armRBaseRot = 0.28 + tremor; waveHandRRot = -0.20 + tremor * 1.3;
         useWaveArmL = true; waveHandLPose = 'fist';
-        armLBaseRot = -0.10; waveHandLRot = 0.18;
+        armLBaseRot = -0.14; waveHandLRot = 0.18;
       } else {
         useWaveArmL = true; waveHandLPose = p;
-        armLBaseRot = (p === 'flipoff' ? -0.06 : -0.34) + tremor; waveHandLRot = 0.14 + tremor * 1.4;
+        armLBaseRot = -0.28 + tremor; waveHandLRot = 0.20 + tremor * 1.3;
         useWaveArmR = true; waveHandRPose = 'fist';
-        armRBaseRot = 0.10; waveHandRRot = -0.18;
+        armRBaseRot = 0.14; waveHandRRot = -0.18;
       }
       modeTilt += (gestureReact.side > 0 ? -0.08 : 0.08) + tremor * 0.5;
     } else if (gestureReact.kind === 'thumbsup') {
       const bounceT = Math.sin(t * 6.0) * 0.06;
       if (gestureReact.side > 0) {
         useWaveArmR = true; waveHandRPose = 'thumbsup';
-        armRBaseRot = -0.04 + bounceT;
+        armRBaseRot = 0.24 + bounceT; waveHandRRot = -0.20 - bounceT * 0.6;
       } else {
         useWaveArmL = true; waveHandLPose = 'thumbsup';
-        armLBaseRot =  0.04 - bounceT;
+        armLBaseRot = -0.24 - bounceT; waveHandLRot = 0.20 + bounceT * 0.6;
       }
     }
   } else if (handFormOverride !== 'auto' && !pickedUp && activeMode !== 'dance' && !(pgState && pgState.state === 'WALK')) {
@@ -2062,7 +2065,8 @@ function animate() {
     if (handFormOverride === 'flipoff') {
       const tremor = Math.sin(t * 34.0) * 0.045;
       showAngerVein = true;
-      armLBaseRot = -0.06 + tremor; armRBaseRot = 0.06 - tremor;
+      armLBaseRot = -0.28 + tremor; armRBaseRot = 0.28 - tremor;
+      waveHandLRot = 0.20 + tremor * 1.3; waveHandRRot = -0.20 - tremor * 1.3;
     } else if (handFormOverride === 'shy') {
       const tap = Math.sin(t * 6.0) * 0.045;
       armLBaseRot = 0.03 + tap; armRBaseRot = -0.03 - tap;
@@ -2071,7 +2075,8 @@ function animate() {
       waveHandLRot = 0.22 + bobH * 0.12; waveHandRRot = -0.22 - bobH * 0.12;
     } else if (handFormOverride === 'thumbsup') {
       const pump = Math.sin(t * 5.6) * 0.065;
-      armLBaseRot = 0.02 - pump; armRBaseRot = -0.02 + pump;
+      armLBaseRot = -0.24 - pump; armRBaseRot = 0.24 + pump;
+      waveHandLRot = 0.20 + pump * 0.6; waveHandRRot = -0.20 - pump * 0.6;
     } else {
       armLBaseRot = -0.26 + bobH * 0.08; armRBaseRot = 0.26 - bobH * 0.08;
       waveHandLRot = 0.20 + bobH * 0.12; waveHandRRot = -0.20 - bobH * 0.12;
@@ -2398,12 +2403,8 @@ function animate() {
   const showCheerR = useCheerArmR && armRPullMag <= 0.03;
   const showShyL = useWaveArmL && waveHandLPose === 'shy' && !showCheerL && armLPullMag <= 0.03;
   const showShyR = useWaveArmR && waveHandRPose === 'shy' && !showCheerR && armRPullMag <= 0.03;
-  const showThuL = useWaveArmL && waveHandLPose === 'thumbsup' && !showCheerL && armLPullMag <= 0.03;
-  const showThuR = useWaveArmR && waveHandRPose === 'thumbsup' && !showCheerR && armRPullMag <= 0.03;
-  const showFlipL = useWaveArmL && waveHandLPose === 'flipoff' && !showCheerL && armLPullMag <= 0.03;
-  const showFlipR = useWaveArmR && waveHandRPose === 'flipoff' && !showCheerR && armRPullMag <= 0.03;
-  const showSpecialL = showCheerL || showShyL || showThuL || showFlipL;
-  const showSpecialR = showCheerR || showShyR || showThuR || showFlipR;
+  const showSpecialL = showCheerL || showShyL;
+  const showSpecialR = showCheerR || showShyR;
   const showWalkL = useWalkArms && !useWaveArmL && !showSpecialL && armLPullMag <= 0.03;
   const showWalkR = useWalkArms && !useWaveArmR && !showSpecialR && armRPullMag <= 0.03;
   const showWaveL = useWaveArmL && !showSpecialL && armLPullMag <= 0.03;
@@ -2415,9 +2416,8 @@ function animate() {
   walkArmL.renderOrder = walkArmSign > 0 ? Z.ARM_NEAR : Z.ARM_BACK;
   matWalkArmL.uniforms.uTint.value = walkArmSign > 0 ? 1.0 : 0.85;
   cheerArmL.visible = showCheerL;
-  shyArmL.visible = showShyL;
-  thumbsupArmL.visible = showThuL;
-  flipoffArmL.visible = showFlipL;
+  shyUpperArmL.visible = showShyL;
+  shyForeArmL.visible = showShyL;
   waveArmL.grp.visible = showWaveL;
   if (showWaveL) waveArmL.setHandPose(waveHandLPose);
 
@@ -2427,9 +2427,8 @@ function animate() {
   walkArmR.renderOrder = walkArmSign > 0 ? Z.ARM_BACK : Z.ARM_NEAR;
   matWalkArmR.uniforms.uTint.value = walkArmSign > 0 ? 0.85 : 1.0;
   cheerArmR.visible = showCheerR;
-  shyArmR.visible = showShyR;
-  thumbsupArmR.visible = showThuR;
-  flipoffArmR.visible = showFlipR;
+  shyUpperArmR.visible = showShyR;
+  shyForeArmR.visible = showShyR;
   waveArmR.grp.visible = showWaveR;
   if (showWaveR) waveArmR.setHandPose(waveHandRPose);
 
@@ -2581,7 +2580,7 @@ function animate() {
 
   const puffPhase = (t * 1.45) % 1.0;
   matFxPuff.uniforms.uOpacity.value = exprState.fxPuff * (0.90 + 0.10 * Math.sin(t * 4.2));
-  fxPuffMesh.position.set(0.41 + angleX * 0.02 + puffPhase * 0.030, 0.24 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
+  fxPuffMesh.position.set(0.45 + angleX * 0.02 + puffPhase * 0.030, 0.36 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
   fxPuffMesh.scale.setScalar(0.92 + Math.sin(t * 4.2) * 0.08);
 
   const zFloat = Math.sin(t * 1.9);
