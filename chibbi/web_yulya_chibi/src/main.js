@@ -272,6 +272,11 @@ const waveSlvW = 104 * PX, waveSlvH = waveSlvW * (494 / 525);
 const waveHandW = 54 * PX, waveHandH = waveHandW * (407 / 372);
 const fistHandW = 42 * PX, fistHandH = fistHandW / 0.9060;
 const peaceHandW = 41 * PX, peaceHandH = peaceHandW / 0.6619;
+const pointHandH = 62 * PX, pointHandW = pointHandH * 0.6548;
+const catpawHandW = 50 * PX, catpawHandH = catpawHandW / 1.1351;
+const thumbsupHandH = 50 * PX, thumbsupHandW = thumbsupHandH * 0.8929;
+const shyHandW = 52 * PX, shyHandH = shyHandW / 1.2883;
+const flipoffHandH = 62 * PX, flipoffHandW = flipoffHandH * 0.7095;
 const cheerArmW = 134 * PX, cheerArmH = cheerArmW / 1.2355;
 
 function buildWaveArmAttachment(sideSign) {
@@ -297,16 +302,38 @@ function buildWaveArmAttachment(sideSign) {
   const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.46 : 0.54, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
   peaceMesh.renderOrder = Z.WAVE_HAND;
   peaceMesh.visible = false;
-  handBone.add(handMesh, fistMesh, peaceMesh);
+  const pointMesh = new THREE.Mesh(makePivotedGeo(pointHandW, pointHandH, sideSign > 0 ? 0.42 : 0.58, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_point.png`));
+  pointMesh.renderOrder = Z.WAVE_HAND;
+  pointMesh.visible = false;
+  const catpawMesh = new THREE.Mesh(makePivotedGeo(catpawHandW, catpawHandH, sideSign > 0 ? 0.32 : 0.68, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_catpaw.png`));
+  catpawMesh.renderOrder = Z.WAVE_HAND;
+  catpawMesh.visible = false;
+  const thumbsupMesh = new THREE.Mesh(makePivotedGeo(thumbsupHandW, thumbsupHandH, sideSign > 0 ? 0.88 : 0.12, 0.68), makeSpriteMat(`/rig_parts/part_hand_${s}_thumbsup.png`));
+  thumbsupMesh.rotation.z = sideSign > 0 ? 0.28 : -0.28;
+  thumbsupMesh.renderOrder = Z.WAVE_HAND;
+  thumbsupMesh.visible = false;
+  const shyMesh = new THREE.Mesh(makePivotedGeo(shyHandW, shyHandH, sideSign > 0 ? 0.88 : 0.12, 0.64), makeSpriteMat(`/rig_parts/part_hand_${s}_shy.png`));
+  shyMesh.rotation.z = sideSign > 0 ? -0.12 : 0.12;
+  shyMesh.renderOrder = Z.ARM_NEAR;
+  shyMesh.visible = false;
+  const flipoffMesh = new THREE.Mesh(makePivotedGeo(flipoffHandW, flipoffHandH, sideSign > 0 ? 0.46 : 0.54, 0.90), makeSpriteMat(`/rig_parts/part_hand_${s}_flipoff.png`));
+  flipoffMesh.renderOrder = Z.WAVE_HAND;
+  flipoffMesh.visible = false;
+  handBone.add(handMesh, fistMesh, peaceMesh, pointMesh, catpawMesh, thumbsupMesh, shyMesh, flipoffMesh);
 
   const cuffMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave_cuff.png`));
   cuffMesh.renderOrder = Z.WAVE_CUFF;
 
   grp.add(slvMesh, handBone, cuffMesh);
   const setHandPose = (pose) => {
-    handMesh.visible = pose === 'open';
-    fistMesh.visible = pose === 'fist';
-    peaceMesh.visible = pose === 'peace';
+    handMesh.visible     = pose === 'open';
+    fistMesh.visible     = pose === 'fist';
+    peaceMesh.visible    = pose === 'peace';
+    pointMesh.visible    = pose === 'point';
+    catpawMesh.visible   = pose === 'catpaw';
+    thumbsupMesh.visible = pose === 'thumbsup';
+    shyMesh.visible      = pose === 'shy';
+    flipoffMesh.visible  = pose === 'flipoff';
   };
   return { grp, handBone, setHandPose };
 }
@@ -508,6 +535,13 @@ const fxMusicMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.235, 0.230), matFxM
 fxMusicMesh.position.set(-0.50, 0.67, 0);
 fxMusicMesh.renderOrder = Z.FX;
 headBone.add(fxMusicMesh);
+
+const matFxAnger = makeSpriteMat('/rig_parts/fx_anger_vein.png');
+matFxAnger.uniforms.uOpacity.value = 0.0;
+const fxAngerMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.185, 0.189), matFxAnger);
+fxAngerMesh.position.set(0.49, 0.65, 0);
+fxAngerMesh.renderOrder = Z.FX;
+headBone.add(fxAngerMesh);
 
 const tailW = 172 * PX;
 const tailH = tailW * (1027 / 427);
@@ -829,6 +863,11 @@ const playground = new YulyaPlayground({
 function triggerHeadpat() {
   bodyPull.patCombo += 1;
   bodyPull.patResetTimer = 3.2;
+  annoyanceLevel = 0;
+  gestureReact.timer = 1.35;
+  gestureReact.kind = 'thumbsup';
+  gestureReact.side = Math.random() < 0.5 ? -1 : 1;
+  gestureReact.angerVein = false;
   const loveMode = bodyPull.patCombo >= 3;
   setExpression(loveMode ? 'hearts' : 'happy', 2.4);
   blushTarget = loveMode ? 0.95 : 0.85;
@@ -842,6 +881,75 @@ function triggerHeadpat() {
   tailR1.impulse(0.34 * bounceScale);
   headTiltSpring.impulse((Math.random() < 0.5 ? 1 : -1) * 0.36);
   burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.55 * chibiScale);
+}
+
+function setHandForm(form) {
+  handFormOverride = form;
+  gestureReact.timer = 0;
+  gestureReact.kind = 'none';
+  gestureReact.angerVein = false;
+  document.querySelectorAll('[data-hand]').forEach((b) => b.classList.toggle('active', b.dataset.hand === form));
+  if (form === 'flipoff') {
+    setExpression('pouty', 0);
+    blushTarget = 0.78;
+    playground.showEmote('Hmph!! 💢', 1.6);
+    squishSpring.impulse(0.8 * bounceScale);
+    ahogeSpring.impulse(5.5 * bounceScale);
+  } else if (form === 'catpaw') {
+    setExpression('smug', 0);
+    playground.showEmote('Nyaa~ :3', 1.3);
+  } else if (form === 'shy') {
+    setExpression('shy', 0);
+    playground.showEmote('U-um... 👉👈', 1.3);
+  } else if (form === 'thumbsup') {
+    setExpression('happy', 0);
+    playground.showEmote('Nice!! 👍', 1.3);
+  } else if (form === 'point') {
+    setExpression('pouty', 0);
+    playground.showEmote('Hey you!! ☝', 1.3);
+  } else if (form === 'peace') {
+    setExpression('wink_l', 0);
+    playground.showEmote('Peace~ ✌', 1.3);
+  }
+}
+
+function triggerAngryTease(level = 1, side = -1, part = 'cheek_l') {
+  annoyanceLevel = Math.min(4.0, Math.max(annoyanceLevel, level));
+  const isHair = part.startsWith('tail') || part === 'ahoge';
+  if (level >= 3) {
+    gestureReact.kind = 'double_flipoff';
+    gestureReact.timer = 2.4;
+    gestureReact.side = 0;
+    gestureReact.angerVein = true;
+    setExpression('panic', 2.4);
+    blushTarget = 0.92;
+    const lines = isHair
+      ? ['STOP PULLING MY HAIR!! 💢💢', 'HANDS OFF MY TAILS!! 💢💢', 'YOU ASKED FOR IT!! 💢💢']
+      : ['STOP PINCHING ME!! 💢💢', 'THAT\'S IT!! 💢💢', 'BAKA!! HANDS OFF!! 💢💢'];
+    playground.showEmote(lines[Math.floor(Math.random() * lines.length)], 2.2);
+  } else if (level >= 2) {
+    gestureReact.kind = 'flipoff';
+    gestureReact.timer = 2.1;
+    gestureReact.side = side;
+    gestureReact.angerVein = true;
+    setExpression('pouty', 2.1);
+    blushTarget = 0.84;
+    const lines = isHair
+      ? ['Hands off my hair!! 💢', 'Excuse me?! 💢', 'Don\'t touch my ahoge!! 💢']
+      : ['Hey!! Let go!! 💢', 'Seriously?! Baka!! 💢', 'Mean!! 💢'];
+    playground.showEmote(lines[Math.floor(Math.random() * lines.length)], 1.9);
+  } else {
+    gestureReact.kind = 'point';
+    gestureReact.timer = 1.75;
+    gestureReact.side = side;
+    gestureReact.angerVein = true;
+    setExpression('pouty', 1.8);
+    blushTarget = 0.78;
+    playground.showEmote(isHair ? 'Hey! Stop pulling! 💢' : 'Hey! Don\'t pinch! 💢', 1.6);
+  }
+  squishSpring.impulse(1.4 * bounceScale);
+  headSquishSpring.impulse(1.5 * bounceScale);
+  ahogeSpring.impulse(6.2 * bounceScale);
 }
 
 // ---------------------------------------------------------------------------
@@ -1024,8 +1132,18 @@ window.addEventListener('pointerup', (e) => {
       headSquishSpring.impulse(1.4 * bounceScale);
       ahogeSpring.impulse(5.0 * bounceScale);
       if (wasPulled === 'ahoge') burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65 * chibiScale);
-      setExpression(wasPulled.startsWith('cheek') ? 'pouty' : 'shy', 1.6);
-      playground.showEmote(wasPulled === 'ahoge' ? 'Twang~! ★' : 'Hmph! 😤', 1.2);
+      const isTeasePart = wasPulled.startsWith('cheek') || wasPulled.startsWith('tail') || wasPulled === 'ahoge';
+      if (isTeasePart) {
+        annoyanceLevel = Math.min(4.0, annoyanceLevel + 1.15);
+        const side = wasPulled.endsWith('_l') ? 1 : wasPulled.endsWith('_r') ? -1 : (Math.random() < 0.5 ? -1 : 1);
+        let lvl = 1;
+        if (annoyanceLevel >= 2.8) lvl = 3;
+        else if (annoyanceLevel >= 1.7 || Math.random() < 0.55) lvl = 2;
+        triggerAngryTease(lvl, side, wasPulled);
+      } else {
+        setExpression('shy', 1.6);
+        playground.showEmote('Hmph! 😤', 1.2);
+      }
       return;
     }
     if (tappedZone) {
@@ -1114,6 +1232,7 @@ document.querySelectorAll('[data-expr]').forEach((b) => {
     setExpression(b.dataset.expr, 0);
   };
 });
+document.querySelectorAll('[data-hand]').forEach((b) => { b.onclick = () => setHandForm(b.dataset.hand); });
 document.querySelectorAll('[data-cam]').forEach((b) => { b.onclick = () => setCameraPreset(b.dataset.cam); });
 document.getElementById('btn-headpat').onclick = () => triggerHeadpat();
 document.getElementById('btn-blink').onclick = () => { blinkProgress = 0; };
@@ -1203,6 +1322,11 @@ document.getElementById('btn-reset').onclick = () => {
   bounceScale = 1; bounceSlider.value = '100'; bounceValEl.textContent = '100%';
   parallaxScale = 1; depthSlider.value = '100'; depthValEl.textContent = '100%';
   mouseRaw.set(0, 0);
+  annoyanceLevel = 0;
+  gestureReact.timer = 0;
+  gestureReact.kind = 'none';
+  gestureReact.angerVein = false;
+  setHandForm('auto');
   setMode('idle');
   setExpression('relaxed', 0);
   setCameraPreset('playground');
@@ -1219,6 +1343,8 @@ window.__chibiDebug = {
   bodyPull,
   setMode,
   setExpression,
+  setHandForm,
+  triggerAngryTease,
   setCameraPreset,
   triggerHeadpat,
   setBlinkOverride: (val) => { debugBlinkOverride = val; },
@@ -1316,6 +1442,10 @@ let sitKickPhase = 0;
 let dancePhase = 0;
 let danceUserExprLock = false;
 let fxMusicOpacity = 0;
+let fxAngerOpacity = 0;
+let handFormOverride = 'auto';
+let annoyanceLevel = 0;
+const gestureReact = { timer: 0, kind: 'none', side: -1, angerVein: false };
 let lastMouseMoveAt = 0;
 let saccadeTargetX = 0;
 let saccadeTargetY = 0;
@@ -1839,6 +1969,127 @@ function animate() {
   const armRPullMag = Math.hypot(pArmR.x, pArmR.y);
   const legLPullMag = Math.hypot(pLegL.x, pLegL.y);
   const legRPullMag = Math.hypot(pLegR.x, pLegR.y);
+  const teasePullPart = bodyPull.activePart && (bodyPull.activePart.startsWith('cheek') || bodyPull.activePart.startsWith('tail') || bodyPull.activePart === 'ahoge')
+    ? bodyPull.activePart
+    : null;
+  const teasePullMag = teasePullPart ? Math.hypot(bodyPull.springs[teasePullPart].x, bodyPull.springs[teasePullPart].y) : 0;
+
+  if (debugTimeOverride === null) {
+    annoyanceLevel = Math.max(0, annoyanceLevel - dt * 0.16);
+    if (gestureReact.timer > 0) {
+      gestureReact.timer = Math.max(0, gestureReact.timer - dt);
+      if (gestureReact.timer === 0) {
+        gestureReact.kind = 'none';
+        gestureReact.angerVein = false;
+      }
+    }
+  }
+  let showAngerVein = false;
+
+  // Expressive hand-form choreography: live tease retaliation, angry snap-back, expression auto-hands & manual Hand Forms!
+  const isBusyArmMode = pickedUp || activeMode === 'dance' || activeMode === 'wave' || activeMode === 'hop' || (pgState && pgState.state === 'WALK');
+  if (teasePullPart && teasePullMag > 0.15) {
+    // Immediate angry gesture WHILE being pulled by cheek, twin-tail, or ahoge!
+    const tremor = Math.sin(t * 36.0) * 0.055;
+    const fierce = annoyanceLevel >= 1.5 || teasePullMag > 0.27;
+    const furious = annoyanceLevel >= 2.6;
+    showAngerVein = fierce || furious;
+    if (furious) {
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'flipoff';
+      armLBaseRot = -0.34 + tremor; armRBaseRot = 0.34 - tremor;
+      waveHandLRot = 0.14 + tremor * 1.4; waveHandRRot = -0.14 - tremor * 1.4;
+    } else {
+      const reactRight = teasePullPart.endsWith('_l');
+      const pose = fierce ? 'flipoff' : 'point';
+      if (reactRight) {
+        useWaveArmR = true; waveHandRPose = pose;
+        armRBaseRot = 0.34 + tremor; waveHandRRot = -0.16 + tremor * 1.4;
+      } else {
+        useWaveArmL = true; waveHandLPose = pose;
+        armLBaseRot = -0.34 + tremor; waveHandLRot = 0.16 + tremor * 1.4;
+      }
+    }
+  } else if (gestureReact.timer > 0 && !pickedUp && activeMode !== 'dance') {
+    // Post-release comedic reaction (middle finger / double middle fingers / accusing point / headpat thumbs-up!)
+    const tremor = Math.sin(t * 38.0) * 0.05;
+    showAngerVein = gestureReact.angerVein;
+    if (gestureReact.kind === 'double_flipoff') {
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'flipoff';
+      armLBaseRot = -0.36 + tremor; armRBaseRot = 0.36 - tremor;
+      waveHandLRot = 0.12 + tremor * 1.5; waveHandRRot = -0.12 - tremor * 1.5;
+      modeTilt += Math.sin(t * 16.0) * 0.04;
+      squishSpring.target = (0.06 + Math.sin(t * 20.0) * 0.04) * bounceScale;
+    } else if (gestureReact.kind === 'flipoff' || gestureReact.kind === 'point') {
+      const p = gestureReact.kind;
+      if (gestureReact.side > 0) {
+        useWaveArmR = true; waveHandRPose = p;
+        armRBaseRot = 0.34 + tremor; waveHandRRot = -0.14 + tremor * 1.4;
+        useWaveArmL = true; waveHandLPose = 'fist';
+        armLBaseRot = -0.10; waveHandLRot = 0.18;
+      } else {
+        useWaveArmL = true; waveHandLPose = p;
+        armLBaseRot = -0.34 + tremor; waveHandLRot = 0.14 + tremor * 1.4;
+        useWaveArmR = true; waveHandRPose = 'fist';
+        armRBaseRot = 0.10; waveHandRRot = -0.18;
+      }
+      modeTilt += (gestureReact.side > 0 ? -0.08 : 0.08) + tremor * 0.5;
+    } else if (gestureReact.kind === 'thumbsup') {
+      if (gestureReact.side > 0) {
+        useWaveArmR = true; waveHandRPose = 'thumbsup';
+        armRBaseRot = 0.24 + Math.sin(t * 6.0) * 0.06; waveHandRRot = -0.16;
+      } else {
+        useWaveArmL = true; waveHandLPose = 'thumbsup';
+        armLBaseRot = -0.24 - Math.sin(t * 6.0) * 0.06; waveHandLRot = 0.16;
+      }
+    }
+  } else if (handFormOverride !== 'auto' && !pickedUp && activeMode !== 'dance' && !(pgState && pgState.state === 'WALK')) {
+    // Manual Hand Forms inspector selector override
+    const bobH = Math.sin(t * 4.2);
+    useWaveArmL = useWaveArmR = true;
+    waveHandLPose = waveHandRPose = handFormOverride;
+    if (handFormOverride === 'flipoff') {
+      const tremor = Math.sin(t * 34.0) * 0.045;
+      showAngerVein = true;
+      armLBaseRot = -0.34 + tremor; armRBaseRot = 0.34 - tremor;
+      waveHandLRot = 0.12 + tremor * 1.3; waveHandRRot = -0.12 - tremor * 1.3;
+    } else if (handFormOverride === 'shy') {
+      armLBaseRot = -0.10 + bobH * 0.04; armRBaseRot = 0.10 - bobH * 0.04;
+      waveHandLRot = -0.06 + Math.sin(t * 6.5) * 0.09;
+      waveHandRRot =  0.06 - Math.sin(t * 6.5) * 0.09;
+    } else if (handFormOverride === 'catpaw') {
+      armLBaseRot = -0.24 + bobH * 0.08; armRBaseRot = 0.24 - bobH * 0.08;
+      waveHandLRot = 0.22 + bobH * 0.12; waveHandRRot = -0.22 - bobH * 0.12;
+    } else if (handFormOverride === 'thumbsup') {
+      armLBaseRot = -0.22 + bobH * 0.06; armRBaseRot = 0.22 - bobH * 0.06;
+      waveHandLRot = 0.16 + bobH * 0.08; waveHandRRot = -0.16 - bobH * 0.08;
+    } else {
+      armLBaseRot = -0.26 + bobH * 0.08; armRBaseRot = 0.26 - bobH * 0.08;
+      waveHandLRot = 0.20 + bobH * 0.12; waveHandRRot = -0.20 - bobH * 0.12;
+    }
+  } else if (handFormOverride === 'auto' && !isBusyArmMode && activeMode !== 'sit' && activeMode !== 'doze') {
+    // Expression-driven automatic hand forms when idle / shy!
+    const bobE = Math.sin(t * 3.4);
+    if (activeMode === 'shy' || targetExpr === 'shy') {
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'shy';
+      armLBaseRot = -0.10 + Math.sin(t * 2.8) * 0.04;
+      armRBaseRot =  0.10 - Math.sin(t * 2.8) * 0.04;
+      waveHandLRot = -0.06 + Math.sin(t * 5.6) * 0.09;
+      waveHandRRot =  0.06 - Math.sin(t * 5.6) * 0.09;
+    } else if (targetExpr === 'smug') {
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = waveHandRPose = 'catpaw';
+      armLBaseRot = -0.22 + bobE * 0.08; armRBaseRot = 0.22 - bobE * 0.08;
+      waveHandLRot = 0.22 + bobE * 0.12; waveHandRRot = -0.22 - bobE * 0.12;
+    } else if (targetExpr === 'pouty') {
+      useWaveArmL = useWaveArmR = true;
+      waveHandLPose = 'point'; waveHandRPose = 'fist';
+      armLBaseRot = -0.28 + bobE * 0.05; armRBaseRot = 0.12;
+      waveHandLRot = 0.16 + bobE * 0.08; waveHandRRot = -0.18;
+    }
+  }
 
   if (legLPullMag > 0.04 || legRPullMag > 0.04) {
     const bAmt = Math.min(1.0, Math.max(legLPullMag, legRPullMag) * 1.8);
@@ -2309,7 +2560,7 @@ function animate() {
 
   const puffPhase = (t * 1.45) % 1.0;
   matFxPuff.uniforms.uOpacity.value = exprState.fxPuff * (0.90 + 0.10 * Math.sin(t * 4.2));
-  fxPuffMesh.position.set(0.39 + angleX * 0.02 + puffPhase * 0.030, 0.08 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
+  fxPuffMesh.position.set(0.41 + angleX * 0.02 + puffPhase * 0.030, 0.24 + angleY * 0.01 + Math.sin(t * 3.8) * 0.010, 0);
   fxPuffMesh.scale.setScalar(0.92 + Math.sin(t * 4.2) * 0.08);
 
   const zFloat = Math.sin(t * 1.9);
@@ -2335,6 +2586,15 @@ function animate() {
   fxMusicMesh.position.set(-0.55 + angleX * 0.018 + Math.sin(t * 3.1) * 0.016, 0.71 + angleY * 0.015 + mBeat * 0.022, 0);
   fxMusicMesh.rotation.z = Math.sin(t * 3.14) * 0.11;
   fxMusicMesh.scale.setScalar(0.94 + Math.abs(mBeat) * 0.09);
+
+  // Pulsing anime red anger vein cross-pop FX (💢) during angry tease reactions & Flip Off mode!
+  const angerGoal = showAngerVein ? 1.0 : 0.0;
+  fxAngerOpacity += (angerGoal - fxAngerOpacity) * eLerp;
+  const aPulse = Math.abs(Math.sin(t * 10.5));
+  matFxAnger.uniforms.uOpacity.value = fxAngerOpacity;
+  fxAngerMesh.position.set(0.49 + angleX * 0.020, 0.66 + angleY * 0.015 + aPulse * 0.014, 0);
+  fxAngerMesh.rotation.z = -0.10 + Math.sin(t * 21.0) * 0.05;
+  fxAngerMesh.scale.setScalar(0.88 + aPulse * 0.24);
 
   // Ahoge & anchored curved twin-tails
   const ahPullMag = Math.hypot(pAhoge.x, pAhoge.y);
