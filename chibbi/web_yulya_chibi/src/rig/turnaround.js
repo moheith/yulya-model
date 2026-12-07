@@ -41,15 +41,18 @@ export function stepTurnaround({
 
   // During active 360° Spin, keep the 48-angle atlas seamless across 0°/360°; otherwise show full Live2D Front Rig near 0°
   const showFront = state.activeMode !== 'turn' && absDeg < 11.0;
-  const showSideSprint = !showFront
+  const isPgWalk = !!(pgState && pgState.grounded && pgState.state === 'WALK');
+  const isShowcaseWalk = state.activeMode === 'walk' && !(pgState && pgState.state !== 'IDLE' && pgState.state !== 'WALK');
+  const isWalkingOrSprinting = isPgWalk || isShowcaseWalk;
+  const showSideWalk = !showFront
     && state.activeMode !== 'turn'
-    && absDeg >= 52.0 && absDeg <= 130.0
-    && pgState && pgState.state === 'WALK' && pgState.sprintBlend > 0.26
+    && absDeg >= 58.0 && absDeg <= 122.0
+    && isWalkingOrSprinting
     && state.manualTurnDeg === 0;
 
   hipsBone.visible = showFront;
-  sprintGroup.visible = showSideSprint;
-  meshTurn360.visible = !showFront && !showSideSprint;
+  sprintGroup.visible = showSideWalk;
+  meshTurn360.visible = !showFront && !showSideWalk;
 
   const frontDegYaw = THREE.MathUtils.clamp(state.smoothTurnDeg / 18.0, -0.85, 0.85);
   const turnYaw = THREE.MathUtils.clamp((showFront ? frontDegYaw : 0.0) + state.poseSmooth.modeTurnYaw, -1.05, 1.05);
@@ -58,38 +61,74 @@ export function stepTurnaround({
   if (showFront) {
     const fFrac = Math.min(1.0, absDeg / 15.0);
     hipsBone.scale.set(1.0 - fFrac * fFrac * 0.04, 1.0, 1.0);
-  } else if (showSideSprint) {
-    const f = pgState.facing >= 0 ? 1 : -1;
+  } else if (showSideWalk) {
+    // True directional side-profile locomotion: smoothly blends calm upright normal walk (sb=0) ↔ fast sprint (sb=1)
+    const f = state.smoothTurnDeg >= 0 ? 1 : -1;
+    const sb = isPgWalk
+      ? THREE.MathUtils.clamp(pgState.sprintBlend || 0.0, 0.0, 1.0)
+      : 0.0;
+    const vxAbs = isPgWalk
+      ? Math.abs(pgState.vx || 0.0)
+      : 1.32;
+
     dominantTurnTag = f < 0 ? 'side_l' : 'side_r';
-    state.sprintPhase += dt * (6.8 + Math.abs(pgState.vx) * 2.3);
-    const spPh = state.debugTimeOverride !== null ? t * 11.8 : state.sprintPhase;
+
+    const walkSpeedRatio = THREE.MathUtils.clamp(vxAbs / 1.32, 0.42, 1.35);
+    const stepRate = THREE.MathUtils.lerp(5.4 * walkSpeedRatio, 6.8 + vxAbs * 2.3, sb);
+    state.sprintPhase += dt * stepRate;
+    const spPh = state.debugTimeOverride !== null
+      ? t * THREE.MathUtils.lerp(5.4, 11.8, sb)
+      : state.sprintPhase;
+
     const sCycle = Math.sin(spPh);
     const cCycle = Math.cos(spPh);
-    const dashBob = Math.abs(Math.sin(spPh)) * 0.042;
-    const legF = sCycle * 0.56;
-    const legB = -sCycle * 0.54;
+    const armLag = Math.sin(spPh - 0.18);
+
+    // Passing-peak vertical bob for normal walk (textbook biomechanics) -> flight-peak dash bounce for sprint
+    const walkBob = Math.abs(cCycle) * 0.017;
+    const sprintBob = Math.abs(sCycle) * 0.042;
+    const stepBob = THREE.MathUtils.lerp(walkBob, sprintBob, sb) * state.bounceScale;
+
+    const strideAmpF = THREE.MathUtils.lerp(0.30, 0.56, sb);
+    const strideAmpB = THREE.MathUtils.lerp(0.28, 0.54, sb);
+    const legF = sCycle * strideAmpF;
+    const legB = -sCycle * strideAmpB;
+
+    const bodyLeanBase = THREE.MathUtils.lerp(-0.028, -0.145, sb);
+    const bodyLeanOsc = THREE.MathUtils.lerp(0.010, 0.025, sb);
 
     sprintGroup.scale.set(f, 1.0, 1.0);
-    sprintBodyBone.position.set(bodyLocalX, bodyLocalY + dashBob, 0);
-    sprintBodyBone.rotation.z = -0.145 - Math.abs(sCycle) * 0.025;
+    sprintBodyBone.position.set(bodyLocalX, bodyLocalY + stepBob, 0);
+    sprintBodyBone.rotation.z = bodyLeanBase - Math.abs(sCycle) * bodyLeanOsc;
 
     sprintLegFBone.rotation.z = legF;
     sprintLegBBone.rotation.z = legB;
-    matSprintLegF.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legF * 0.85 + Math.max(0, cCycle) * 0.45, 0, 1.15);
-    matSprintLegB.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legB * 0.85 + Math.max(0, -cCycle) * 0.45, 0, 1.15);
-    matSprintLegF.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(cCycle * 0.55, -0.6, 0.8);
-    matSprintLegB.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(-cCycle * 0.55, -0.6, 0.8);
 
-    sprintArmFBone.rotation.z = -legF * 0.96;
-    sprintArmBBone.rotation.z = -legB * 0.92;
+    const kneeBackK = THREE.MathUtils.lerp(0.38, 0.85, sb);
+    const kneePassK = THREE.MathUtils.lerp(0.32, 0.46, sb);
+    const kneeMax = THREE.MathUtils.lerp(0.55, 1.15, sb);
+    matSprintLegF.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legF * kneeBackK + Math.max(0, cCycle) * kneePassK, 0, kneeMax);
+    matSprintLegB.uniforms.uKneeBend.value = THREE.MathUtils.clamp(-legB * kneeBackK + Math.max(0, -cCycle) * kneePassK, 0, kneeMax);
+
+    const ankleAmp = THREE.MathUtils.lerp(0.22, 0.55, sb);
+    matSprintLegF.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(cCycle * ankleAmp, -0.6, 0.8);
+    matSprintLegB.uniforms.uAnklePitch.value = THREE.MathUtils.clamp(-cCycle * ankleAmp, -0.6, 0.8);
+
+    // Relaxed counter-swinging sleeves in walk -> energetic pumping sleeves in sprint
+    const armF = THREE.MathUtils.lerp(-armLag * strideAmpF * 0.68, -legF * 0.96, sb);
+    const armB = THREE.MathUtils.lerp( armLag * strideAmpB * 0.64, -legB * 0.92, sb);
+    sprintArmFBone.rotation.z = armF;
+    sprintArmBBone.rotation.z = armB;
 
     const tailActivePull = f > 0 ? pTailL : pTailR;
-    matSprintBody.uniforms.uTime.value = t * 1.9;
+    matSprintBody.uniforms.uTime.value = t * THREE.MathUtils.lerp(1.25, 1.9, sb);
     matSprintBody.uniforms.uBreath.value = breath;
-    matSprintBody.uniforms.uSwayL.value = tailL1.value - 0.58 - Math.sin(spPh - 0.5) * 0.24;
+    const tailBase = THREE.MathUtils.lerp(-0.14, -0.58, sb);
+    const tailSwing = THREE.MathUtils.lerp(0.09, 0.24, sb);
+    matSprintBody.uniforms.uSwayL.value = tailL1.value + tailBase - Math.sin(spPh - 0.5) * tailSwing;
     matSprintBody.uniforms.uSwayR.value = tailR1.value;
-    matSprintBody.uniforms.uAhoge.value = ahogeSpring.value + Math.sin(spPh) * 0.6;
-    matSprintBody.uniforms.uLeanX.value = -0.15;
+    matSprintBody.uniforms.uAhoge.value = ahogeSpring.value + THREE.MathUtils.lerp(Math.sin(spPh * 2.0) * 0.22, Math.sin(spPh) * 0.6, sb);
+    matSprintBody.uniforms.uLeanX.value = THREE.MathUtils.lerp(-0.03, -0.15, sb);
     matSprintBody.uniforms.uPullL.value.set(tailActivePull.x * f, tailActivePull.y);
     matSprintBody.uniforms.uPullAhoge.value.set(pAhoge.x * f, pAhoge.y);
   } else {

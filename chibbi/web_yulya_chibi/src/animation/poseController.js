@@ -6,63 +6,17 @@
 import * as THREE from 'three';
 import { PX, Z, TURN_CONFIG } from '../config/constants.js';
 
-/** Unified smooth canonical chibi walk cycle using full-scale dual-joint legs & sleeves. */
-function applySmoothWalkCycle({ pose, wPh, f, amp, bounceScale, squishSpring }) {
-  const sL = Math.sin(wPh);
-  const cL = Math.cos(wPh);
-  const sR = -sL;
-  const cR = -cL;
-  const bob = Math.abs(cL);
-  const liftL = Math.max(0, cL) * amp;
-  const liftR = Math.max(0, cR) * amp;
-
-  pose.forceUngrounded = true;
-  pose.hopY = bob * 0.032 * amp * bounceScale;
-  squishSpring.target = (0.044 - bob * 0.085 * amp) * bounceScale;
-
-  // Canonical full-scale boots & legs (exact standing proportions, zero sprite pop or scissor tangling!)
+/** Subtle front-rig transition step during the brief 0.08s turn into side-profile walking. */
+function applyTurnEntryWalkPose({ pose, wPh, f, amp }) {
+  const sL = Math.sin(wPh) * amp;
   pose.legLMode = 'stand';
   pose.legRMode = 'stand';
   pose.legFaceSign = 1;
-
-  // Smooth alternating stride swing + passing knee bend backward opposite to walk direction
-  pose.legLRot = f * sL * 0.22 * amp;
-  pose.legRRot = f * sR * 0.22 * amp;
-  pose.legLLift = liftL * 0.042;
-  pose.legRLift = liftR * 0.042;
-  pose.legLStrideX = f * sL * 0.014 * amp;
-  pose.legRStrideX = f * sR * 0.014 * amp;
-  pose.kneeLTarget = -f * liftL * 0.28;
-  pose.kneeRTarget =  f * liftR * 0.28;
-  pose.ankleLTarget = -f * sL * 0.14 * amp;
-  pose.ankleRTarget =  f * sR * 0.14 * amp;
-
-  // True 2.5D forward/back step depth (stepping-forward leg slightly larger & in front; trailing leg subtly shaded)
-  pose.legLScale = 1.0 + sL * 0.032 * amp;
-  pose.legRScale = 1.0 + sR * 0.032 * amp;
-  pose.legLScaleY = 1.0 - liftL * 0.045;
-  pose.legRScaleY = 1.0 - liftR * 0.045;
-  pose.legLOrder = sL >= 0 ? Z.LEG_FRONT : Z.LEG_BACK;
-  pose.legROrder = sR >= 0 ? Z.LEG_FRONT : Z.LEG_BACK;
-  pose.legLTint = 1.0 - Math.max(0, -sL) * 0.10 * amp;
-  pose.legRTint = 1.0 - Math.max(0, -sR) * 0.10 * amp;
-
-  // Natural counter-swinging canonical hoodie sleeves (relaxed downward tuck + soft elbow & wrist lag)
-  const armSw = Math.sin(wPh - 0.15) * amp;
-  pose.armLBaseRot =  0.16 - f * armSw * 0.22;
-  pose.armRBaseRot = -0.16 - f * armSw * 0.22;
-  pose.elbowLTarget = 0.14 + Math.max(0, -f * armSw) * 0.16;
-  pose.elbowRTarget = 0.14 + Math.max(0,  f * armSw) * 0.16;
-  pose.wristLTarget = -f * Math.sin(wPh - 0.55) * 0.14 * amp;
-  pose.wristRTarget =  f * Math.sin(wPh - 0.55) * 0.14 * amp;
-  pose.armLTint = f < 0 ? 0.92 : 1.0;
-  pose.armRTint = f > 0 ? 0.92 : 1.0;
-
-  // Gentle 2.5D walk lean, head sway & twin-tail momentum
-  pose.modeTurnYaw = f * (0.28 + sL * 0.05) * amp;
-  pose.modeBodyX = f * (0.10 + sL * 0.065) * amp;
-  pose.modeBodyZ = f * (0.07 + sL * 0.055) * amp;
-  pose.modeTilt = -f * (0.024 + sL * 0.026) * amp;
+  pose.legLRot = f * sL * 0.08;
+  pose.legRRot = -f * sL * 0.08;
+  pose.armLBaseRot =  0.08 - f * sL * 0.08;
+  pose.armRBaseRot = -0.08 - f * sL * 0.08;
+  pose.modeTurnYaw = f * 0.18 * amp;
 }
 
 export function computeBasePose({
@@ -292,8 +246,8 @@ export function computeBasePose({
     const f = pgState.facing;
     const spdNorm = THREE.MathUtils.clamp(Math.abs(pgState.vx) / 1.32, 0.25, 1.5);
     state.walkPhase += dt * (2.2 + spdNorm * 4.4);
-    const wPh = state.debugTimeOverride !== null ? t * 6.2 : state.walkPhase;
-    applySmoothWalkCycle({ pose, wPh, f, amp: Math.min(1.0, spdNorm), bounceScale, squishSpring });
+    const wPh = state.debugTimeOverride !== null ? t * 5.4 : state.walkPhase;
+    applyTurnEntryWalkPose({ pose, wPh, f, amp: Math.min(1.0, spdNorm) });
   } else if (state.activeMode === 'hop') {
     const ph = (t * 2.6) % 1.0;
     const air = Math.sin(ph * Math.PI);
@@ -325,9 +279,9 @@ export function computeBasePose({
     pose.modeBodyZ = -0.24 + Math.sin(wPhase * 0.5) * 0.11;
     pose.modeTilt = 0.09 + Math.sin(wPhase * 0.5 - 0.25) * 0.04;
   } else if (state.activeMode === 'walk') {
-    state.walkPhase += dt * 5.0;
-    const wPh = state.debugTimeOverride !== null ? t * 5.0 : state.walkPhase;
-    applySmoothWalkCycle({ pose, wPh, f: 1, amp: 1.0, bounceScale, squishSpring });
+    state.walkPhase += dt * 5.4;
+    const wPh = state.debugTimeOverride !== null ? t * 5.4 : state.walkPhase;
+    applyTurnEntryWalkPose({ pose, wPh, f: 1, amp: 1.0 });
   } else if (state.activeMode === 'dance') {
     // 8.0-second 4-phrase anime idol dance choreography matched 1:1 to Flow preview (`preview_cute_dance.mp4`)
     pose.forceUngrounded = true;
@@ -503,13 +457,15 @@ export function computeBasePose({
 export function smoothPoseAndPlaceRoot({ dt, state, rig, shadowMesh, pgState, rx, ry, pose }) {
   const { poseSmooth, debugTimeOverride, chibiScale } = state;
 
-  // High-speed 90° Side-Profile Sprint transition when racing across playground
-  const wantSprintTurn = (pgState && pgState.grounded && pgState.state === 'WALK' && pgState.sprintBlend > 0.28)
-    ? pgState.facing * 90.0
-    : 0.0;
-  const turnRate = wantSprintTurn !== 0 ? 14.5 : 13.0;
-  state.sprintTurnSmooth += (wantSprintTurn - state.sprintTurnSmooth) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-turnRate * dt)));
-  if (Math.abs(state.sprintTurnSmooth) < 0.25 && wantSprintTurn === 0) state.sprintTurnSmooth = 0;
+  // True directional 90° Side-Profile Walk & Sprint turn (faces exact travel direction — zero crab walking!)
+  const isPgWalk = !!(pgState && pgState.grounded && pgState.state === 'WALK');
+  const isShowcaseWalk = state.activeMode === 'walk' && !(pgState && pgState.state !== 'IDLE' && pgState.state !== 'WALK');
+  const wantWalkTurn = isPgWalk
+    ? (pgState.facing >= 0 ? 90.0 : -90.0)
+    : (isShowcaseWalk ? 90.0 : 0.0);
+  const turnRate = wantWalkTurn !== 0 ? 17.5 : 13.5;
+  state.sprintTurnSmooth += (wantWalkTurn - state.sprintTurnSmooth) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-turnRate * dt)));
+  if (Math.abs(state.sprintTurnSmooth) < 0.25 && wantWalkTurn === 0) state.sprintTurnSmooth = 0;
   if (Math.abs(state.sprintTurnSmooth) > 0.01 && state.manualTurnDeg === 0 && state.activeMode !== 'turn') {
     pose.modeTurnDeg = state.sprintTurnSmooth;
   }
