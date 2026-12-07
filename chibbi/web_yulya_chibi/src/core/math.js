@@ -16,9 +16,3 @@ export function smoothstep01(edge0, edge1, x) {
   const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
-
-/** 4-phase anime walk leg selector (Contact Heel-Strike -> Toe Push-Off -> Knee Passing Lift). */
-export function pickWalkLegPose(s, c) {
-  if (c > 0.24) return 'walk_passing';
-  return s >= 0 ? 'walk_contact' : 'walk_push';
-}

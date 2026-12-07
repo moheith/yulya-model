@@ -217,6 +217,8 @@ export function createRigShaders(renderer) {
         uKneeBend: { value: 0.0 },
         uAnklePitch: { value: 0.0 },
         uScaleX: { value: 1.0 },
+        uTint: { value: 1.0 },
+        uOpacity: { value: 1.0 },
       },
       vertexShader: `
         uniform float uHipShiftX, uHipShiftY, uGrounded, uSide, uLegH, uKneeBend, uAnklePitch, uScaleX;
@@ -245,7 +247,7 @@ export function createRigShaders(renderer) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
-      fragmentShader: SIMPLE_FRAG,
+      fragmentShader: TINT_OPACITY_FRAG,
     });
   }
 
@@ -261,6 +263,8 @@ export function createRigShaders(renderer) {
         uElbowBend: { value: 0.0 },
         uWristFlex: { value: 0.0 },
         uScaleX: { value: 1.0 },
+        uTint: { value: 1.0 },
+        uOpacity: { value: 1.0 },
       },
       vertexShader: `
         uniform float uSide, uArmLen, uElbowBend, uWristFlex, uScaleX;
@@ -286,7 +290,7 @@ export function createRigShaders(renderer) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
-      fragmentShader: SIMPLE_FRAG,
+      fragmentShader: TINT_OPACITY_FRAG,
     });
   }
 

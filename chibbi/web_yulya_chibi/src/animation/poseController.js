@@ -5,7 +5,65 @@
  */
 import * as THREE from 'three';
 import { PX, Z, TURN_CONFIG } from '../config/constants.js';
-import { pickWalkLegPose } from '../core/math.js';
+
+/** Unified smooth canonical chibi walk cycle using full-scale dual-joint legs & sleeves. */
+function applySmoothWalkCycle({ pose, wPh, f, amp, bounceScale, squishSpring }) {
+  const sL = Math.sin(wPh);
+  const cL = Math.cos(wPh);
+  const sR = -sL;
+  const cR = -cL;
+  const bob = Math.abs(cL);
+  const liftL = Math.max(0, cL) * amp;
+  const liftR = Math.max(0, cR) * amp;
+
+  pose.forceUngrounded = true;
+  pose.hopY = bob * 0.032 * amp * bounceScale;
+  squishSpring.target = (0.044 - bob * 0.085 * amp) * bounceScale;
+
+  // Canonical full-scale boots & legs (exact standing proportions, zero sprite pop or scissor tangling!)
+  pose.legLMode = 'stand';
+  pose.legRMode = 'stand';
+  pose.legFaceSign = 1;
+
+  // Smooth alternating stride swing + passing knee bend backward opposite to walk direction
+  pose.legLRot = f * sL * 0.22 * amp;
+  pose.legRRot = f * sR * 0.22 * amp;
+  pose.legLLift = liftL * 0.042;
+  pose.legRLift = liftR * 0.042;
+  pose.legLStrideX = f * sL * 0.014 * amp;
+  pose.legRStrideX = f * sR * 0.014 * amp;
+  pose.kneeLTarget = -f * liftL * 0.28;
+  pose.kneeRTarget =  f * liftR * 0.28;
+  pose.ankleLTarget = -f * sL * 0.14 * amp;
+  pose.ankleRTarget =  f * sR * 0.14 * amp;
+
+  // True 2.5D forward/back step depth (stepping-forward leg slightly larger & in front; trailing leg subtly shaded)
+  pose.legLScale = 1.0 + sL * 0.032 * amp;
+  pose.legRScale = 1.0 + sR * 0.032 * amp;
+  pose.legLScaleY = 1.0 - liftL * 0.045;
+  pose.legRScaleY = 1.0 - liftR * 0.045;
+  pose.legLOrder = sL >= 0 ? Z.LEG_FRONT : Z.LEG_BACK;
+  pose.legROrder = sR >= 0 ? Z.LEG_FRONT : Z.LEG_BACK;
+  pose.legLTint = 1.0 - Math.max(0, -sL) * 0.10 * amp;
+  pose.legRTint = 1.0 - Math.max(0, -sR) * 0.10 * amp;
+
+  // Natural counter-swinging canonical hoodie sleeves (relaxed downward tuck + soft elbow & wrist lag)
+  const armSw = Math.sin(wPh - 0.15) * amp;
+  pose.armLBaseRot =  0.16 - f * armSw * 0.22;
+  pose.armRBaseRot = -0.16 - f * armSw * 0.22;
+  pose.elbowLTarget = 0.14 + Math.max(0, -f * armSw) * 0.16;
+  pose.elbowRTarget = 0.14 + Math.max(0,  f * armSw) * 0.16;
+  pose.wristLTarget = -f * Math.sin(wPh - 0.55) * 0.14 * amp;
+  pose.wristRTarget =  f * Math.sin(wPh - 0.55) * 0.14 * amp;
+  pose.armLTint = f < 0 ? 0.92 : 1.0;
+  pose.armRTint = f > 0 ? 0.92 : 1.0;
+
+  // Gentle 2.5D walk lean, head sway & twin-tail momentum
+  pose.modeTurnYaw = f * (0.28 + sL * 0.05) * amp;
+  pose.modeBodyX = f * (0.10 + sL * 0.065) * amp;
+  pose.modeBodyZ = f * (0.07 + sL * 0.055) * amp;
+  pose.modeTilt = -f * (0.024 + sL * 0.026) * amp;
+}
 
 export function computeBasePose({
   dt, t, breath, breathLag, state, springs, bodyPull, pgState, rvx, rvy, actions, onTurnUiSync,
@@ -30,8 +88,6 @@ export function computeBasePose({
     useCheerArmL: false,
     useCheerArmR: false,
     useSitArms: false,
-    useWalkArms: false,
-    walkArmSign: 1,
     waveHandLRot: 0.34,
     waveHandRRot: -0.34,
     danceTailFlare: 0,
@@ -51,6 +107,8 @@ export function computeBasePose({
     legRScaleY: 1.0,
     legLTint: 1.0,
     legRTint: 1.0,
+    armLTint: 1.0,
+    armRTint: 1.0,
     sitSwingL: 0.0,
     sitSwingR: 0.0,
     armLStretch: 1.0,
@@ -231,40 +289,11 @@ export function computeBasePose({
     pose.armLBaseRot = -pose.modeBodyZ * 0.14 + breathLag * 0.02;
     pose.armRBaseRot = -pose.modeBodyZ * 0.14 - breathLag * 0.02;
   } else if (pgState && pgState.state === 'WALK') {
-    pose.forceUngrounded = true;
     const f = pgState.facing;
-    pose.legFaceSign = f;
-    pose.useWalkArms = true;
-    pose.walkArmSign = f;
     const spdNorm = THREE.MathUtils.clamp(Math.abs(pgState.vx) / 1.32, 0.25, 1.5);
     state.walkPhase += dt * (2.2 + spdNorm * 4.4);
     const wPh = state.debugTimeOverride !== null ? t * 6.2 : state.walkPhase;
-    const sL = Math.sin(wPh), cL = Math.cos(wPh);
-    const sR = -sL, cR = -cL;
-    const bob = Math.abs(cL);
-    const amp = Math.min(1.0, spdNorm);
-    pose.hopY = bob * 0.036 * amp * bounceScale;
-    squishSpring.target = (0.055 - bob * 0.10 * amp) * bounceScale;
-
-    pose.legLMode = pickWalkLegPose(sL, cL);
-    pose.legRMode = pickWalkLegPose(sR, cR);
-    pose.legLRot = f * amp * (pose.legLMode === 'walk_passing' ? 0.04 + sL * 0.20 : pose.legLMode === 'walk_contact' ? sL * 0.24 : sL * 0.28);
-    pose.legRRot = f * amp * (pose.legRMode === 'walk_passing' ? 0.04 + sR * 0.20 : pose.legRMode === 'walk_contact' ? sR * 0.24 : sR * 0.28);
-    pose.legLLift = Math.max(0, cL) * 0.034 * amp;
-    pose.legRLift = Math.max(0, cR) * 0.034 * amp;
-    pose.legLStrideX =  8 * PX + f * sL * 0.026 * amp;
-    pose.legRStrideX = -8 * PX + f * sR * 0.026 * amp;
-    pose.legLScale = (f > 0 ? 1.01 : 0.94) + sL * 0.022 * amp;
-    pose.legRScale = (f > 0 ? 0.94 : 1.01) + sR * 0.022 * amp;
-    pose.legLOrder = f > 0 ? Z.LEG_FRONT : Z.LEG_BACK;
-    pose.legROrder = f > 0 ? Z.LEG_BACK  : Z.LEG_FRONT;
-
-    pose.armLBaseRot = -f * sL * 0.36 * amp;
-    pose.armRBaseRot = -f * sR * 0.34 * amp;
-    pose.modeTurnYaw = f * (0.40 + sL * 0.06) * amp;
-    pose.modeBodyX = f * (0.14 + sL * 0.09) * amp;
-    pose.modeBodyZ = f * (0.09 + sL * 0.07) * amp;
-    pose.modeTilt = -f * (0.032 + sL * 0.034) * amp;
+    applySmoothWalkCycle({ pose, wPh, f, amp: Math.min(1.0, spdNorm), bounceScale, squishSpring });
   } else if (state.activeMode === 'hop') {
     const ph = (t * 2.6) % 1.0;
     const air = Math.sin(ph * Math.PI);
@@ -296,31 +325,9 @@ export function computeBasePose({
     pose.modeBodyZ = -0.24 + Math.sin(wPhase * 0.5) * 0.11;
     pose.modeTilt = 0.09 + Math.sin(wPhase * 0.5 - 0.25) * 0.04;
   } else if (state.activeMode === 'walk') {
-    pose.forceUngrounded = true;
-    pose.useWalkArms = true;
-    pose.walkArmSign = 1;
-    state.walkPhase += dt * 5.2;
-    const wPh = state.debugTimeOverride !== null ? t * 5.2 : state.walkPhase;
-    const sL = Math.sin(wPh), cL = Math.cos(wPh);
-    const sR = -sL, cR = -cL;
-    const bob = Math.abs(cL);
-    pose.hopY = bob * 0.040 * bounceScale;
-    squishSpring.target = (0.065 - bob * 0.11) * bounceScale;
-    pose.legLMode = pickWalkLegPose(sL, cL);
-    pose.legRMode = pickWalkLegPose(sR, cR);
-    pose.legLRot = pose.legLMode === 'walk_passing' ? 0.04 + sL * 0.22 : pose.legLMode === 'walk_contact' ? sL * 0.26 : sL * 0.30;
-    pose.legRRot = pose.legRMode === 'walk_passing' ? 0.04 + sR * 0.22 : pose.legRMode === 'walk_contact' ? sR * 0.26 : sR * 0.30;
-    pose.legLLift = Math.max(0, cL) * 0.036;
-    pose.legRLift = Math.max(0, cR) * 0.036;
-    pose.legLStrideX =  8 * PX + sL * 0.028;
-    pose.legRStrideX = -8 * PX + sR * 0.028;
-    pose.legLScale = 1.01 + sL * 0.022; pose.legRScale = 0.94 + sR * 0.022;
-    pose.legLOrder = Z.LEG_FRONT; pose.legROrder = Z.LEG_BACK;
-    pose.armLBaseRot = -sL * 0.38; pose.armRBaseRot = -sR * 0.36;
-    pose.modeTurnYaw = 0.48 + sL * 0.07;
-    pose.modeBodyX = 0.16 + sL * 0.10;
-    pose.modeBodyZ = 0.11 + sL * 0.09;
-    pose.modeTilt = -0.04 - sL * 0.040;
+    state.walkPhase += dt * 5.0;
+    const wPh = state.debugTimeOverride !== null ? t * 5.0 : state.walkPhase;
+    applySmoothWalkCycle({ pose, wPh, f: 1, amp: 1.0, bounceScale, squishSpring });
   } else if (state.activeMode === 'dance') {
     // 8.0-second 4-phrase anime idol dance choreography matched 1:1 to Flow preview (`preview_cute_dance.mp4`)
     pose.forceUngrounded = true;

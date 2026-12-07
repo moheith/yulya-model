@@ -26,7 +26,6 @@ export function stepFaceAndBones({
     groundPivot, hipsBone, HIPS_BASE_Y, LEG_L_BASE, LEG_R_BASE, ARM_L_BASE, ARM_R_BASE, HEAD_BASE_Y,
     legLBone, legRBone, meshLegL, meshLegR, matLegL, matLegR, walkLegL, walkLegR,
     torsoBone, armLBone, armRBone, meshArmL, meshArmR, matArmL, matArmR,
-    walkArmL, walkArmR, matWalkArmL, matWalkArmR,
     cheerArmL, cheerArmR, shyUpperArmL, shyForeArmL, shyUpperArmR, shyForeArmR,
     sitArmL, sitArmR,
     waveArmL, waveArmR, headBone, ahogeBone, tailLBone, tailRBone, matTailL, matTailR,
@@ -93,23 +92,19 @@ export function stepFaceAndBones({
   legWarpUniforms.uGrounded.value += (grounded - legWarpUniforms.uGrounded.value) * (debugTimeOverride !== null ? 1.0 : (1.0 - Math.exp(-16.0 * dt)));
 
   meshLegL.visible = pose.legLMode === 'stand';
-  walkLegL.contactMesh.visible = pose.legLMode === 'walk_contact';
-  walkLegL.passingMesh.visible = pose.legLMode === 'walk_passing';
-  walkLegL.pushMesh.visible    = pose.legLMode === 'walk_push';
-  walkLegL.sitMesh.visible     = pose.legLMode === 'sit';
+  meshLegL.renderOrder = pose.legLOrder;
+  matLegL.uniforms.uTint.value = pose.legLTint;
+  walkLegL.sitMesh.visible = pose.legLMode === 'sit';
   walkLegL.danceKickMesh.visible = pose.legLMode === 'dance_kick';
-  walkLegL.contactMesh.renderOrder = walkLegL.passingMesh.renderOrder = walkLegL.pushMesh.renderOrder = pose.legLOrder;
-  walkLegL.setTint(pose.legLOrder === Z.LEG_BACK ? 0.84 : pose.legLTint);
+  walkLegL.setTint(pose.legLTint);
   walkLegL.matSit.uniforms.uSwing.value += (pose.sitSwingL - walkLegL.matSit.uniforms.uSwing.value) * jLerp;
 
   meshLegR.visible = pose.legRMode === 'stand';
-  walkLegR.contactMesh.visible = pose.legRMode === 'walk_contact';
-  walkLegR.passingMesh.visible = pose.legRMode === 'walk_passing';
-  walkLegR.pushMesh.visible    = pose.legRMode === 'walk_push';
-  walkLegR.sitMesh.visible     = pose.legRMode === 'sit';
+  meshLegR.renderOrder = pose.legROrder;
+  matLegR.uniforms.uTint.value = pose.legRTint;
+  walkLegR.sitMesh.visible = pose.legRMode === 'sit';
   walkLegR.danceKickMesh.visible = pose.legRMode === 'dance_kick';
-  walkLegR.contactMesh.renderOrder = walkLegR.passingMesh.renderOrder = walkLegR.pushMesh.renderOrder = pose.legROrder;
-  walkLegR.setTint(pose.legROrder === Z.LEG_BACK ? 0.84 : pose.legRTint);
+  walkLegR.setTint(pose.legRTint);
   walkLegR.matSit.uniforms.uSwing.value += (pose.sitSwingR - walkLegR.matSit.uniforms.uSwing.value) * jLerp;
 
   const turnStanceX = state.activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
@@ -148,16 +143,11 @@ export function stepFaceAndBones({
   const showSitArmR = pose.useSitArms && !pose.useWaveArmR && !showCheerR && !showShyR && pose.armRPullMag <= 0.03;
   const showSpecialL = showCheerL || showShyL || showSitArmL;
   const showSpecialR = showCheerR || showShyR || showSitArmR;
-  const showWalkL = pose.useWalkArms && !pose.useWaveArmL && !showSpecialL && pose.armLPullMag <= 0.03;
-  const showWalkR = pose.useWalkArms && !pose.useWaveArmR && !showSpecialR && pose.armRPullMag <= 0.03;
   const showWaveL = pose.useWaveArmL && !showSpecialL && pose.armLPullMag <= 0.03;
   const showWaveR = pose.useWaveArmR && !showSpecialR && pose.armRPullMag <= 0.03;
 
-  meshArmL.visible = !showWaveL && !showWalkL && !showSpecialL;
-  walkArmL.visible = showWalkL;
-  walkArmL.scale.set(pose.walkArmSign, 1, 1);
-  walkArmL.renderOrder = pose.walkArmSign > 0 ? Z.ARM_NEAR : Z.ARM_BACK;
-  matWalkArmL.uniforms.uTint.value = pose.walkArmSign > 0 ? 1.0 : 0.85;
+  meshArmL.visible = !showWaveL && !showSpecialL;
+  matArmL.uniforms.uTint.value = pose.armLTint;
   cheerArmL.visible = showCheerL;
   shyUpperArmL.visible = showShyL;
   shyForeArmL.visible = showShyL;
@@ -165,11 +155,8 @@ export function stepFaceAndBones({
   waveArmL.grp.visible = showWaveL;
   if (showWaveL) waveArmL.setHandPose(pose.waveHandLPose);
 
-  meshArmR.visible = !showWaveR && !showWalkR && !showSpecialR;
-  walkArmR.visible = showWalkR;
-  walkArmR.scale.set(pose.walkArmSign, 1, 1);
-  walkArmR.renderOrder = pose.walkArmSign > 0 ? Z.ARM_BACK : Z.ARM_NEAR;
-  matWalkArmR.uniforms.uTint.value = pose.walkArmSign > 0 ? 0.85 : 1.0;
+  meshArmR.visible = !showWaveR && !showSpecialR;
+  matArmR.uniforms.uTint.value = pose.armRTint;
   cheerArmR.visible = showCheerR;
   shyUpperArmR.visible = showShyR;
   shyForeArmR.visible = showShyR;

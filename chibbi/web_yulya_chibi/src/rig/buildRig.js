@@ -40,34 +40,16 @@ export function buildYulyaRig(scene, shaders) {
   groundPivot.add(hipsBone);
 
   // -------------------------------------------------------------------------
-  // Legs (standing warp legs + 4-phase walk legs + sitting & dance-kick legs)
+  // Legs (canonical dual-joint warp legs + smooth sitting & dance-kick legs)
   // -------------------------------------------------------------------------
   const legW = 76 * PX;
   const legH = legW * (545 / 276);
   const LEG_L_BASE = { x: -42 * PX, y: -24 * PX };
   const LEG_R_BASE = { x:  42 * PX, y: -24 * PX };
-  const walkContactH = legH * 0.96, walkContactW = walkContactH * 0.4343;
-  const walkPassingH = legH * 0.89, walkPassingW = walkPassingH * 0.5448;
-  const walkPushH    = legH * 0.96, walkPushW    = walkPushH    * 0.4386;
   const sitLegH      = legH * 0.90, sitLegW      = sitLegH      * (248 / 616);
   const danceKickH   = legH * 0.72, danceKickW   = danceKickH   * 1.1765;
 
   function buildLegAttachments(side) {
-    const matContact = makeSpriteMat('/rig_parts/part_leg_walk_contact.png');
-    const contactMesh = new THREE.Mesh(makePivotedGeo(walkContactW, walkContactH, 0.3454, 0.1113), matContact);
-    contactMesh.renderOrder = Z.LEG_FRONT;
-    contactMesh.visible = false;
-
-    const matPassing = makeSpriteMat('/rig_parts/part_leg_walk_passing.png');
-    const passingMesh = new THREE.Mesh(makePivotedGeo(walkPassingW, walkPassingH, 0.3726, 0.1118), matPassing);
-    passingMesh.renderOrder = Z.LEG_FRONT;
-    passingMesh.visible = false;
-
-    const matPush = makeSpriteMat('/rig_parts/part_leg_walk_push.png');
-    const pushMesh = new THREE.Mesh(makePivotedGeo(walkPushW, walkPushH, 0.3909, 0.1113), matPush);
-    pushMesh.renderOrder = Z.LEG_FRONT;
-    pushMesh.visible = false;
-
     const matSit = makeSitLegWarpMat(`/rig_parts/part_leg_sit_${side}.png`, side === 'l' ? -1.0 : 1.0);
     const sitMesh = new THREE.Mesh(makePivotedGeo(sitLegW, sitLegH, 0.50, 0.15, 12, 24), matSit);
     sitMesh.renderOrder = Z.LEG_FRONT;
@@ -82,12 +64,9 @@ export function buildYulyaRig(scene, shaders) {
     danceKickMesh.visible = false;
 
     const setTint = (v) => {
-      matContact.uniforms.uTint.value = v;
-      matPassing.uniforms.uTint.value = v;
-      matPush.uniforms.uTint.value = v;
       matSit.uniforms.uTint.value = v;
     };
-    return { contactMesh, passingMesh, pushMesh, sitMesh, matSit, danceKickMesh, setTint };
+    return { sitMesh, matSit, danceKickMesh, setTint };
   }
 
   const matLegL = makeLegWarpMat('/rig_parts/part_leg_l.png', -1, legH);
@@ -96,7 +75,7 @@ export function buildYulyaRig(scene, shaders) {
   const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), matLegL);
   meshLegL.renderOrder = Z.LEG_FRONT;
   const walkLegL = buildLegAttachments('l');
-  legLBone.add(meshLegL, walkLegL.contactMesh, walkLegL.passingMesh, walkLegL.pushMesh, walkLegL.sitMesh, walkLegL.danceKickMesh);
+  legLBone.add(meshLegL, walkLegL.sitMesh, walkLegL.danceKickMesh);
   hipsBone.add(legLBone);
 
   const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
@@ -105,7 +84,7 @@ export function buildYulyaRig(scene, shaders) {
   const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), matLegR);
   meshLegR.renderOrder = Z.LEG_FRONT;
   const walkLegR = buildLegAttachments('r');
-  legRBone.add(meshLegR, walkLegR.contactMesh, walkLegR.passingMesh, walkLegR.pushMesh, walkLegR.sitMesh, walkLegR.danceKickMesh);
+  legRBone.add(meshLegR, walkLegR.sitMesh, walkLegR.danceKickMesh);
   hipsBone.add(legRBone);
 
   // -------------------------------------------------------------------------
@@ -200,18 +179,11 @@ export function buildYulyaRig(scene, shaders) {
     return { grp, handBone, setHandPose };
   }
 
-  const walkArmH = armH * 0.95, walkArmW = walkArmH * 0.6111;
-
   const matArmL = makeArmWarpMat('/rig_parts/part_arm_l.png', -1.0, armLen);
   const armLBone = new THREE.Group();
   armLBone.position.set(ARM_L_BASE.x, ARM_L_BASE.y, 0);
   const meshArmL = new THREE.Mesh(makePivotedGeo(armW, armH, 0.82, 0.18, 20, 20), matArmL);
   meshArmL.renderOrder = Z.ARM_BACK;
-  const matWalkArmL = makeSpriteMat('/rig_parts/part_arm_walk.png');
-  const walkArmL = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.165), matWalkArmL);
-  walkArmL.position.set(0, -4 * PX, 0);
-  walkArmL.renderOrder = Z.ARM_NEAR;
-  walkArmL.visible = false;
   const cheerArmL = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.88, 0.81), makeSpriteMat('/rig_parts/part_arm_cheer_l.png'));
   cheerArmL.renderOrder = Z.ARM_BACK;
   cheerArmL.visible = false;
@@ -228,7 +200,7 @@ export function buildYulyaRig(scene, shaders) {
   sitArmL.renderOrder = Z.ARM_BACK;
   sitArmL.visible = false;
   const waveArmL = buildWaveArmAttachment(-1);
-  armLBone.add(meshArmL, walkArmL, cheerArmL, shyUpperArmL, shyForeArmL, sitArmL, waveArmL.grp);
+  armLBone.add(meshArmL, cheerArmL, shyUpperArmL, shyForeArmL, sitArmL, waveArmL.grp);
   torsoBone.add(armLBone);
 
   const matArmR = makeArmWarpMat('/rig_parts/part_arm_r.png', 1.0, armLen);
@@ -236,11 +208,6 @@ export function buildYulyaRig(scene, shaders) {
   armRBone.position.set(ARM_R_BASE.x, ARM_R_BASE.y, 0);
   const meshArmR = new THREE.Mesh(makePivotedGeo(armW, armH, 0.18, 0.18, 20, 20), matArmR);
   meshArmR.renderOrder = Z.ARM_BACK;
-  const matWalkArmR = makeSpriteMat('/rig_parts/part_arm_walk.png');
-  const walkArmR = new THREE.Mesh(makePivotedGeo(walkArmW, walkArmH, 0.2727, 0.165), matWalkArmR);
-  walkArmR.position.set(0, -4 * PX, 0);
-  walkArmR.renderOrder = Z.ARM_BACK;
-  walkArmR.visible = false;
   const cheerArmR = new THREE.Mesh(makePivotedGeo(cheerArmW, cheerArmH, 0.12, 0.81), makeSpriteMat('/rig_parts/part_arm_cheer_r.png'));
   cheerArmR.renderOrder = Z.ARM_BACK;
   cheerArmR.visible = false;
@@ -257,7 +224,7 @@ export function buildYulyaRig(scene, shaders) {
   sitArmR.renderOrder = Z.ARM_BACK;
   sitArmR.visible = false;
   const waveArmR = buildWaveArmAttachment(1);
-  armRBone.add(meshArmR, walkArmR, cheerArmR, shyUpperArmR, shyForeArmR, sitArmR, waveArmR.grp);
+  armRBone.add(meshArmR, cheerArmR, shyUpperArmR, shyForeArmR, sitArmR, waveArmR.grp);
   torsoBone.add(armRBone);
 
   // -------------------------------------------------------------------------
@@ -602,7 +569,6 @@ export function buildYulyaRig(scene, shaders) {
     legLBone, legRBone, meshLegL, meshLegR, matLegL, matLegR, walkLegL, walkLegR,
     torsoBone, meshTorso, meshNeckBridge, meshCollarFront,
     armLBone, armRBone, meshArmL, meshArmR, matArmL, matArmR,
-    walkArmL, walkArmR, matWalkArmL, matWalkArmR,
     cheerArmL, cheerArmR, shyUpperArmL, shyForeArmL, shyUpperArmR, shyForeArmR,
     sitArmL, sitArmR,
     waveArmL, waveArmR,
