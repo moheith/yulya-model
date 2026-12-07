@@ -88,6 +88,7 @@ export function createRigState() {
     dancePhase: 0,
     turnSpinDeg: 0,
     danceUserExprLock: false,
+    sitUserExprLock: false,
 
     // Reactive FX & tease escalation
     fxMusicOpacity: 0,

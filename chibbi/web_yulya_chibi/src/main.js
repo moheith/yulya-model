@@ -98,6 +98,8 @@ const actions = {
     } else if (mode === 'doze') {
       actions.setExpression('sleepy', 0); state.blushTarget = 0.38;
     } else if (mode === 'sit') {
+      state.sitKickPhase = 0;
+      state.sitUserExprLock = false;
       actions.setExpression('happy', 0); state.blushTarget = 0.58;
       if (playground.enabled) playground.triggerSitNow();
     } else {

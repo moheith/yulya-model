@@ -43,6 +43,7 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
   document.querySelectorAll('[data-expr]').forEach((b) => {
     b.onclick = () => {
       if (state.activeMode === 'dance') state.danceUserExprLock = true;
+      if (state.activeMode === 'sit' || playground.state === 'SIT') state.sitUserExprLock = true;
       actions.setExpression(b.dataset.expr, 0);
     };
   });

@@ -28,6 +28,7 @@ export function stepFaceAndBones({
     torsoBone, armLBone, armRBone, meshArmL, meshArmR, matArmL, matArmR,
     walkArmL, walkArmR, matWalkArmL, matWalkArmR,
     cheerArmL, cheerArmR, shyUpperArmL, shyForeArmL, shyUpperArmR, shyForeArmR,
+    sitArmL, sitArmR,
     waveArmL, waveArmR, headBone, ahogeBone, tailLBone, tailRBone, matTailL, matTailR,
     fpEyeL, fpEyeR, eyeL, eyeR, fpBrowL, fpBrowR, browLGroup, browRGroup,
     fpMouth, mouthGroup, mouthMats, visemeMats,
@@ -96,18 +97,20 @@ export function stepFaceAndBones({
   walkLegL.passingMesh.visible = pose.legLMode === 'walk_passing';
   walkLegL.pushMesh.visible    = pose.legLMode === 'walk_push';
   walkLegL.sitMesh.visible     = pose.legLMode === 'sit';
+  walkLegL.sitKickMesh.visible = pose.legLMode === 'sit_kick';
   walkLegL.danceKickMesh.visible = pose.legLMode === 'dance_kick';
   walkLegL.contactMesh.renderOrder = walkLegL.passingMesh.renderOrder = walkLegL.pushMesh.renderOrder = pose.legLOrder;
-  walkLegL.setTint(pose.legLOrder === Z.LEG_BACK ? 0.84 : 1.0);
+  walkLegL.setTint(pose.legLOrder === Z.LEG_BACK ? 0.84 : pose.legLTint);
 
   meshLegR.visible = pose.legRMode === 'stand';
   walkLegR.contactMesh.visible = pose.legRMode === 'walk_contact';
   walkLegR.passingMesh.visible = pose.legRMode === 'walk_passing';
   walkLegR.pushMesh.visible    = pose.legRMode === 'walk_push';
   walkLegR.sitMesh.visible     = pose.legRMode === 'sit';
+  walkLegR.sitKickMesh.visible = pose.legRMode === 'sit_kick';
   walkLegR.danceKickMesh.visible = pose.legRMode === 'dance_kick';
   walkLegR.contactMesh.renderOrder = walkLegR.passingMesh.renderOrder = walkLegR.pushMesh.renderOrder = pose.legROrder;
-  walkLegR.setTint(pose.legROrder === Z.LEG_BACK ? 0.84 : 1.0);
+  walkLegR.setTint(pose.legROrder === Z.LEG_BACK ? 0.84 : pose.legRTint);
 
   const turnStanceX = state.activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + poseSmooth.legLStride + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + poseSmooth.legLLift, 0);
@@ -141,8 +144,10 @@ export function stepFaceAndBones({
   const showCheerR = pose.useCheerArmR && pose.armRPullMag <= 0.03;
   const showShyL = pose.useWaveArmL && pose.waveHandLPose === 'shy' && !showCheerL && pose.armLPullMag <= 0.03;
   const showShyR = pose.useWaveArmR && pose.waveHandRPose === 'shy' && !showCheerR && pose.armRPullMag <= 0.03;
-  const showSpecialL = showCheerL || showShyL;
-  const showSpecialR = showCheerR || showShyR;
+  const showSitArmL = pose.useSitArms && !pose.useWaveArmL && !showCheerL && !showShyL && pose.armLPullMag <= 0.03;
+  const showSitArmR = pose.useSitArms && !pose.useWaveArmR && !showCheerR && !showShyR && pose.armRPullMag <= 0.03;
+  const showSpecialL = showCheerL || showShyL || showSitArmL;
+  const showSpecialR = showCheerR || showShyR || showSitArmR;
   const showWalkL = pose.useWalkArms && !pose.useWaveArmL && !showSpecialL && pose.armLPullMag <= 0.03;
   const showWalkR = pose.useWalkArms && !pose.useWaveArmR && !showSpecialR && pose.armRPullMag <= 0.03;
   const showWaveL = pose.useWaveArmL && !showSpecialL && pose.armLPullMag <= 0.03;
@@ -156,6 +161,7 @@ export function stepFaceAndBones({
   cheerArmL.visible = showCheerL;
   shyUpperArmL.visible = showShyL;
   shyForeArmL.visible = showShyL;
+  sitArmL.visible = showSitArmL;
   waveArmL.grp.visible = showWaveL;
   if (showWaveL) waveArmL.setHandPose(pose.waveHandLPose);
 
@@ -167,12 +173,13 @@ export function stepFaceAndBones({
   cheerArmR.visible = showCheerR;
   shyUpperArmR.visible = showShyR;
   shyForeArmR.visible = showShyR;
+  sitArmR.visible = showSitArmR;
   waveArmR.grp.visible = showWaveR;
   if (showWaveR) waveArmR.setHandPose(pose.waveHandRPose);
 
-  const shySymmetric = showShyL && showShyR;
-  armLBone.rotation.z += ((shySymmetric ? pose.armLBaseRot : pose.armLBaseRot + bodyX * 0.13 + armLSway * 0.35) - armLBone.rotation.z) * jLerp;
-  armRBone.rotation.z += ((shySymmetric ? pose.armRBaseRot : pose.armRBaseRot + bodyX * 0.13 + armRSway * 0.35) - armRBone.rotation.z) * jLerp;
+  const lockArmSway = (showShyL && showShyR) || (showSitArmL && showSitArmR);
+  armLBone.rotation.z += ((lockArmSway ? pose.armLBaseRot : pose.armLBaseRot + bodyX * 0.13 + armLSway * 0.35) - armLBone.rotation.z) * jLerp;
+  armRBone.rotation.z += ((lockArmSway ? pose.armRBaseRot : pose.armRBaseRot + bodyX * 0.13 + armRSway * 0.35) - armRBone.rotation.z) * jLerp;
   armLBone.scale.set(1.0 + (poseSmooth.armLStretch - 1.0) * 0.35, poseSmooth.armLStretch, 1.0);
   armRBone.scale.set(1.0 + (poseSmooth.armRStretch - 1.0) * 0.35, poseSmooth.armRStretch, 1.0);
   waveArmL.handBone.rotation.z += (pose.waveHandLRot - waveArmL.handBone.rotation.z) * jLerp;
