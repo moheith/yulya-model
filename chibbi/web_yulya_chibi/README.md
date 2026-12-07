@@ -1,35 +1,61 @@
-# Chibi Yulya (Unit 7) — Live2D Full-Body Showcase & Hitbox Playground
+# Chibi Yulya (Unit 7) — Live2D Full-Body Interactive Rig
 
-Interactive WebGL2 / Three.js 2.5D Live2D-style Chibi character with custom GLSL warp deformers, 14 interpolated anime expressions, per-part elastic pull physics, and a DOM-synced 2D AABB hitbox playground.
+Interactive 60 FPS Three.js / WebGL2 Live2D-style full-body chibi showcase featuring 14 anime expressions, 8 expressive hand forms, 6 vowel visemes (`A / I / U / E / O / M`) with video-matched talking head & eye choreography, a 48-angle (`7.5°`) zero-ghosting 360° turntable, 90° articulated side-sprint, elastic 360° body pulls, and a 2D physics playground.
 
-## Architecture
-
-```text
-chibbi/web_yulya_chibi/
-├── index.html                  # Stage canvas, DOM world layer, hitbox canvas & Studio Inspector UI
-├── src/
-│   ├── main.js                 # Renderer, 15-layer bone hierarchy, input wiring & 60 FPS loop
-│   ├── shaders.js              # Custom GLSL warp deformers (legs, arms, torso, neck, cheek pinch, blush, 5-layer eyes, hair)
-│   ├── expressions.js          # Canonical 14-expression configuration table & interpolated state factory
-│   ├── springs.js              # Shared Spring1D / Spring2D harmonic oscillators & angle helpers
-│   ├── bodyPull.js             # 10 anatomy-locked body hitboxes & elastic cheek/arm/leg/tail/ahoge pull physics
-│   ├── playground.js           # DOM-to-world AABB platformer physics, draggable/editable boxes & autonomous Shimeji AI
-│   └── style.css               # Studio pastel theme, Inspector layout & interactive stage box styling
-└── public/rig_parts/           # Active transparent sRGB rig textures (57 files, zero unused assets)
-```
-
-## Controls & Interactions
-
-- **Pull Body Parts:** Grab and drag Yulya's **cheeks** (mochi stretch + `><` panic), **arms** (elastic stretch + surprised), **legs/boots** (balance arms + teary), **twin-tails** (anchored silky curve + dizzy `@@`), or **ahoge** (spring stretch + starry).
-- **Pick Up & Drop:** Grab her **hoodie torso** to carry her smoothly around the stage and drop her onto any box or text card (shake fast while carrying to make her dizzy!).
-- **Headpat Combo:** Click the top of her head (`3+` times in a row unlocks glowing **Heart Pupils ♥**).
-- **Interactive Boxes & Text:** Drag boxes anywhere (she rides along if standing/sitting on them), click a box to send her there, **double-click** any box to edit its text live, or use **`+ Box` / `+ Text` / `Show Hitboxes`** in the Inspector.
-- **Keyboard Play:** `A` / `D` (or `←` / `→`) to walk, `Space` / `W` / `↑` to jump, `S` / `↓` to sit (or `S + Space` to drop through one-way platforms).
-
-## Development
+## Quick Start
 
 ```bash
 npm install
-npm run dev       # Start local Vite dev server
-npm run build     # Production build to dist/
+npm run dev     # http://127.0.0.1:5175/
+npm run build   # production bundle -> dist/
+```
+
+## Modular Codebase Architecture
+
+```text
+src/
+├── main.js                       # Clean entry point: mounts renderer, rig, controllers & 60 FPS loop
+├── style.css                     # Studio Inspector UI & playground box styling
+├── config/
+│   ├── constants.js              # PX scale, canonical Z draw-order table, FEAT anchors, camera presets, 360° atlas config
+│   └── expressions.js            # 14 anime expression presets & channel state factory
+├── core/
+│   ├── renderer.js               # WebGL2 sRGB renderer, camera framing, GPU info, contact shadow
+│   ├── shaders.js                # Live2D 5-layer eye, face blush/puff/gloom, cascaded tails, 48-angle 360° atlas shaders
+│   ├── springs.js                # Critically/under-damped Spring1D & Spring2D physics
+│   └── math.js                   # Angle wrapping, smoothstep & walk-cycle gait helpers
+├── rig/
+│   ├── buildRig.js               # Assembles 15-layer bone hierarchy, eyes, mouths, hand forms, FX, 360° atlas & sprint rig
+│   └── turnaround.js             # Single-frame 48-angle 360° turntable, 90° side-sprint & front rig handoff
+├── animation/
+│   ├── state.js                  # Centralized animation, spring, expression & interaction state
+│   ├── lipsync.js                # A/I/U/E/O/M viseme engine, WebAudio FFT analyser, talking head/eye/wink motion
+│   ├── poseController.js         # Pose state machine (dance, walk, sit, hop, wave, spin, shy, doze) & root grounding
+│   ├── gestureController.js      # Hand-form choreography, tease/anger retaliation, headpat combos & limb stretch pulls
+│   └── faceController.js         # Expression blending, eye gaze/blink/wink, talking mouth, comic FX & hair/tail kinematics
+├── interaction/
+│   ├── bodyPull.js               # 10 anatomy-locked 360° hitboxes & elastic rubber-band pull physics
+│   ├── playground.js             # Draggable/editable platforms, swept AABB collision, fling physics & auto-explore AI
+│   └── pointerController.js      # Canvas/window pointer handlers (pulls, pick-up, headpats, boops, box drag)
+└── ui/
+    ├── inspector.js              # Studio Inspector sidebar DOM bindings
+    └── sdk.js                    # Public `window.yulya` companion SDK & `window.__chibiDebug` QA harness
+```
+
+## Public Companion SDK (`window.yulya`)
+
+Control Yulya cleanly from DevTools, voice/LLM integrations, or external scripts:
+
+```js
+yulya.say('Hi there! Ready to hang out? ♪', { expr: 'relaxed' });
+yulya.setExpression('starry', 2.0);
+yulya.setHandForm('peace');          // 'auto' | 'open' | 'fist' | 'peace' | 'point' | 'flipoff' | 'catpaw' | 'thumbsup' | 'shy'
+yulya.setMode('dance');              // 'idle' | 'wave' | 'walk' | 'turn' | 'hop' | 'dance' | 'shy' | 'doze' | 'sit'
+yulya.setCamera('close');            // 'playground' | 'full' | 'close' | 'eyes'
+yulya.setTurnDeg(90);                // -180 .. +180
+yulya.connectAudioAnalyser(node);    // Real-time WebAudio / TTS / Mic FFT lip-sync
+yulya.headpat();
+yulya.jump();
+yulya.reset();
+yulya.getState();
 ```

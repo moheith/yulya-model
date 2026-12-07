@@ -6,7 +6,7 @@
  * rebound whenever a pulled cheek, limb, twin-tail, or ahoge is released.
  */
 import * as THREE from 'three';
-import { Spring2D } from './springs.js';
+import { Spring2D } from '../core/springs.js';
 
 const _tmpV = new THREE.Vector3();
 
