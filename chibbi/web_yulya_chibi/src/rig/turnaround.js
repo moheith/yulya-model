@@ -7,7 +7,7 @@ import { TURN_CONFIG } from '../config/constants.js';
 import { wrapDeg } from '../core/math.js';
 
 export function stepTurnaround({
-  dt, t, breath, rig, state, springs, bodyPull, pgState, pose,
+  dt, t, breath, rig, state, springs, bodyPull, pgState, pose, sound,
 }) {
   const {
     hipsBone, sprintGroup, sprintBodyBone, bodyLocalX, bodyLocalY,
@@ -117,7 +117,12 @@ export function stepTurnaround({
     } else {
       const walkSpeedRatio = THREE.MathUtils.clamp(vxAbs / 1.32, 0.42, 1.35);
       const stepRate = THREE.MathUtils.lerp(5.4 * walkSpeedRatio, 6.8 + vxAbs * 2.3, sb);
+      const prevStepIdx = Math.floor(state.sprintPhase / Math.PI);
       state.sprintPhase += dt * stepRate;
+      const nextStepIdx = Math.floor(state.sprintPhase / Math.PI);
+      if (state.debugTimeOverride === null && nextStepIdx !== prevStepIdx && sound) {
+        sound.playSfx('step', THREE.MathUtils.lerp(0.65, 1.05, sb));
+      }
       const spPh = state.debugTimeOverride !== null
         ? t * THREE.MathUtils.lerp(5.4, 11.8, sb)
         : state.sprintPhase;

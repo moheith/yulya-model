@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 
 export function bindPointerControls({
-  canvas, camera, camState, rig, state, springs, bodyPull, playground, isPlaygroundActive, actions,
+  canvas, camera, camState, rig, state, springs, bodyPull, playground, sound, isPlaygroundActive, actions,
 }) {
   const raycaster = new THREE.Raycaster();
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
@@ -39,6 +39,7 @@ export function bindPointerControls({
       raycaster.setFromCamera(state.mouseRaw, camera);
       if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
         if (state.pullPendingZone && !bodyPull.activePart && Math.hypot(e.clientX - state.downScreen.x, e.clientY - state.downScreen.y) > 5) {
+          const zoneId = state.pullPendingZone.id;
           const { meta, emote } = bodyPull.startPull(state.pullPendingZone, intersectPt.x, intersectPt.y);
           state.pullPendingZone = null;
           canvas.classList.add('picking');
@@ -47,6 +48,24 @@ export function bindPointerControls({
             state.blushTarget = Math.max(state.blushTarget, 0.82);
           }
           if (emote) playground.showEmote(emote, 2.6);
+          if (sound) {
+            if (zoneId === 'ahoge') {
+              sound.playSfx('boing', 0.95);
+              sound.playVoice('ahoge_pull', { force: true });
+            } else if (zoneId.startsWith('cheek')) {
+              sound.playSfx('squish', 1.0);
+              sound.playVoice('cheek_pull', { force: true });
+            } else if (zoneId.startsWith('leg')) {
+              sound.playSfx('squish', 0.95);
+              sound.playVoice('leg_pull', { force: true });
+            } else if (zoneId.startsWith('arm')) {
+              sound.playSfx('squish', 0.90);
+              sound.playVoice('arm_pull', { force: true });
+            } else if (zoneId.startsWith('tail')) {
+              sound.playSfx('squish', 0.95);
+              sound.playVoice('tail_pull', { force: true });
+            }
+          }
         }
         if (bodyPull.activePart) bodyPull.movePull(intersectPt.x, intersectPt.y);
       }
@@ -64,6 +83,8 @@ export function bindPointerControls({
           canvas.classList.add('picking');
           actions.setExpression('wink_l', 0);
           state.blushTarget = 0.65;
+          sound?.playSfx('pop', 0.95);
+          sound?.playVoice('pickup');
         }
         if (state.pickedUp) {
           if (isPlaygroundActive()) {
@@ -100,6 +121,7 @@ export function bindPointerControls({
   });
 
   canvas.addEventListener('pointerdown', (e) => {
+    sound?.ensureUnlocked();
     if (playground.editingBox) playground.finishEditBox();
     const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
@@ -172,6 +194,7 @@ export function bindPointerControls({
         squishSpring.impulse(1.3 * bounceScale);
         headSquishSpring.impulse(1.4 * bounceScale);
         ahogeSpring.impulse(5.0 * bounceScale);
+        sound?.playSfx('boing', wasPulled === 'ahoge' ? 1.15 : 0.92);
         if (wasPulled === 'ahoge') rig.burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.65 * chibiScale);
 
         const isTeasePart = wasPulled.startsWith('cheek') || wasPulled.startsWith('tail') || wasPulled === 'ahoge';
@@ -184,10 +207,10 @@ export function bindPointerControls({
           actions.triggerAngryTease(lvl, side, wasPulled);
         } else if (wasPulled.startsWith('leg')) {
           actions.setExpression('surprised', 1.15);
-          actions.speakLine('Whoa! Watch my boot!', 1.3);
+          playground.showEmote('Whoa! Watch my boot!', 1.3);
         } else {
           actions.setExpression('surprised', 1.15);
-          actions.speakLine('Hey! Careful~', 1.2);
+          playground.showEmote('Hey! Careful~', 1.2);
         }
         return;
       }
@@ -197,16 +220,22 @@ export function bindPointerControls({
           actions.setExpression(tappedZone.id === 'cheek_l' ? 'wink_r' : 'wink_l', 1.6);
           bodyPull.springs[tappedZone.id].impulse(tappedZone.id === 'cheek_l' ? -4.5 : 4.5, 0.8);
           playground.showEmote('Boop! ♪', 1.1);
+          sound?.playSfx('squish', 0.85);
+          sound?.playVoice('headpat');
         } else if (tappedZone.id === 'ahoge') {
           ahogeSpring.impulse(8.0 * bounceScale);
           actions.setExpression('starry', 1.5);
           playground.showEmote('Boing! ★', 1.2);
+          sound?.playSfx('boing', 1.05);
+          sound?.playVoice('ahoge_pull');
           rig.burstSparkles(tappedZone.x, tappedZone.y);
         } else if (tappedZone.id.startsWith('tail')) {
           tailL1.impulse(-0.55 * bounceScale);
           tailR1.impulse(0.55 * bounceScale);
           actions.setExpression('surprised', 1.2);
           playground.showEmote('Hey! ♪', 1.0);
+          sound?.playSfx('pop', 0.9);
+          sound?.playVoice('tail_pull');
         } else if (tappedZone.id.startsWith('leg')) {
           if (isPlaygroundActive()) playground.triggerJump(4.55);
           actions.setExpression('happy', 1.2);

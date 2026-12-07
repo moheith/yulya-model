@@ -8,7 +8,7 @@ import { triggerIdleBehavior } from '../animation/idleLife.js';
 
 export function createYulyaSDK({
   gpuRenderer, dom, camera, camState, rig, shaders, state, springs,
-  playground, bodyPull, lipSync, isPlaygroundActive, actions,
+  playground, bodyPull, lipSync, sound, isPlaygroundActive, actions,
 }) {
   const { torsoWarpUniforms, headWarpUniforms } = shaders;
   const { turnSlider, turnValEl } = dom;
@@ -59,6 +59,7 @@ export function createYulyaSDK({
     turnCell: rig.meshTurn360.visible
       ? (Math.round((((state.smoothTurnDeg % 360) + 360) % 360) / TURN_CONFIG.STEP_DEG) % TURN_CONFIG.ATLAS_COUNT)
       : -1,
+    audio: sound ? sound.getStatus() : null,
   });
 
   /** Clean public SDK for external apps, voice agents, OBS plugins, or scripts. */
@@ -82,6 +83,13 @@ export function createYulyaSDK({
     headpat: () => actions.triggerHeadpat(),
     blink: () => { state.blinkProgress = 0; },
     triggerIdleBehavior: (kind) => triggerIdleBehavior(state, kind),
+    playVoice: (groupOrClip, opts) => sound?.playVoice(groupOrClip, { force: true, ...(opts || {}) }),
+    playSfx: (kind, intensity = 1.0) => sound?.playSfx(kind, intensity),
+    setSound: ({ voice, sfx, volume } = {}) => {
+      if (typeof voice === 'boolean') sound?.setVoiceEnabled(voice);
+      if (typeof sfx === 'boolean') sound?.setSfxEnabled(sfx);
+      if (typeof volume === 'number') sound?.setVolume(volume);
+    },
     jump: (vel = 4.7) => {
       if (isPlaygroundActive()) playground.triggerJump(vel);
       else springs.posYSpring.impulse(3.4 * state.bounceScale);
@@ -96,6 +104,7 @@ export function createYulyaSDK({
     playground,
     bodyPull,
     lipSync,
+    sound,
     setMode: actions.setMode,
     setExpression: actions.setExpression,
     setHandForm: actions.setHandForm,

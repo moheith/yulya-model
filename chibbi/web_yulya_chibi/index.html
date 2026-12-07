@@ -122,15 +122,27 @@
     </section>
 
     <section class="group">
-      <div class="group-label">Live Toggles</div>
+      <div class="group-label">Live Toggles &amp; Audio</div>
       <div class="seg-row cols-3">
         <button id="tog-mouse" class="seg active">Mouse</button>
         <button id="tog-blink" class="seg active">Auto-Blink</button>
         <button id="tog-blush" class="seg">Blush</button>
       </div>
+      <div class="seg-row cols-2" style="margin-top:6px;">
+        <button id="tog-voice" class="seg active">Voice ON</button>
+        <button id="tog-sfx" class="seg active">SFX ON</button>
+      </div>
     </section>
 
     <section class="group sliders-group">
+      <div class="slider-item">
+        <div class="slider-header">
+          <span class="group-label">Sound Volume</span>
+          <span id="vol-val" class="num-val">85%</span>
+        </div>
+        <input id="vol-slider" type="range" min="0" max="100" value="85" step="5" />
+      </div>
+
       <div class="slider-item">
         <div class="slider-header">
           <span class="group-label">360° Turn Angle</span>

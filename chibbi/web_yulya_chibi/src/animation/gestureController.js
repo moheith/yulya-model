@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { wrapAngle } from '../core/springs.js';
 
-export function triggerHeadpatAction({ state, springs, rig, bodyPull, actions }) {
+export function triggerHeadpatAction({ state, springs, rig, bodyPull, sound, playground, actions }) {
   const { bounceScale, chibiScale } = state;
   const {
     headSquishSpring, squishSpring, ahogeSpring, bangsSpring,
@@ -23,7 +23,9 @@ export function triggerHeadpatAction({ state, springs, rig, bodyPull, actions })
   const loveMode = bodyPull.patCombo >= 3;
   actions.setExpression(loveMode ? 'hearts' : 'happy', 2.4);
   state.blushTarget = loveMode ? 0.95 : 0.85;
-  actions.speakLine(loveMode ? 'Love!! ♥' : 'Hehe~ ♪', 1.4);
+  playground?.showEmote(loveMode ? 'Love!! ♥' : 'Ehehe~ ♪', 1.5);
+  sound?.playSfx('sparkle', loveMode ? 1.15 : 0.90);
+  sound?.playVoice(loveMode ? 'headpat_love' : 'headpat');
 
   headSquishSpring.impulse(2.5 * bounceScale);
   squishSpring.impulse(1.25 * bounceScale);
@@ -36,7 +38,7 @@ export function triggerHeadpatAction({ state, springs, rig, bodyPull, actions })
   rig.burstSparkles(rig.chibiRoot.position.x, rig.chibiRoot.position.y + 0.55 * chibiScale);
 }
 
-export function triggerAngryTeaseAction({ state, springs, actions }, level = 1, side = -1, part = 'cheek_l') {
+export function triggerAngryTeaseAction({ state, springs, sound, playground, actions }, level = 1, side = -1, part = 'cheek_l') {
   const { bounceScale, gestureReact } = state;
   const { squishSpring, headSquishSpring, ahogeSpring } = springs;
 
@@ -50,10 +52,9 @@ export function triggerAngryTeaseAction({ state, springs, actions }, level = 1, 
     gestureReact.angerVein = true;
     actions.setExpression('panic', 2.4);
     state.blushTarget = 0.92;
-    const lines = isHair
-      ? ['STOP PULLING MY HAIR!! 💢💢', 'HANDS OFF MY TAILS!! 💢💢', 'YOU ASKED FOR IT!! 💢💢']
-      : ['STOP PINCHING ME!! 💢💢', "THAT'S IT!! 💢💢", 'BAKA!! HANDS OFF!! 💢💢'];
-    actions.speakLine(lines[Math.floor(Math.random() * lines.length)], 2.2);
+    const lines = ['UGH! FUCK YOU!! 💢💢', 'SERIOUSLY?! FUCK OFF!! 💢💢', 'BAKA!! HANDS OFF!! 💢💢'];
+    playground?.showEmote(lines[Math.floor(Math.random() * lines.length)], 2.2);
+    sound?.playVoice('double_flipoff', { force: true });
   } else if (level >= 2) {
     gestureReact.kind = 'flipoff';
     gestureReact.timer = 2.1;
@@ -61,10 +62,9 @@ export function triggerAngryTeaseAction({ state, springs, actions }, level = 1, 
     gestureReact.angerVein = true;
     actions.setExpression('pouty', 2.1);
     state.blushTarget = 0.84;
-    const lines = isHair
-      ? ['Hands off my hair!! 💢', 'Excuse me?! 💢', "Don't touch my ahoge!! 💢"]
-      : ['Hey!! Let go!! 💢', 'Seriously?! Baka!! 💢', 'Mean!! 💢'];
-    actions.speakLine(lines[Math.floor(Math.random() * lines.length)], 1.9);
+    const lines = ['Fuck you! Baka!! 💢', 'Ugh, fuck off!! 💢', isHair ? 'Hands off my hair!! 💢' : 'Hey!! Let go!! 💢'];
+    playground?.showEmote(lines[Math.floor(Math.random() * lines.length)], 1.9);
+    sound?.playVoice('flipoff', { force: true });
   } else {
     gestureReact.kind = 'point';
     gestureReact.timer = 1.75;
@@ -72,7 +72,8 @@ export function triggerAngryTeaseAction({ state, springs, actions }, level = 1, 
     gestureReact.angerVein = true;
     actions.setExpression('pouty', 1.8);
     state.blushTarget = 0.78;
-    actions.speakLine(isHair ? 'Hey! Stop pulling! 💢' : "Hey! Don't pinch! 💢", 1.6);
+    playground?.showEmote(isHair ? 'Hmph! Hands off my hair! 💢' : 'Hmph! Hands off! 💢', 1.6);
+    sound?.playVoice('tease_warn', { force: true });
   }
 
   squishSpring.impulse(1.4 * bounceScale);

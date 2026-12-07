@@ -46,7 +46,7 @@ export function triggerIdleBehavior(state, kind) {
 }
 
 export function stepIdleLife({
-  dt, t, state, springs, bodyPull, pgState, lipSync,
+  dt, t, state, springs, bodyPull, pgState, lipSync, sound,
 }) {
   const il = state.idleLife;
   const result = {
@@ -108,6 +108,7 @@ export function stepIdleLife({
 
   if (il.active === 'none') return result;
 
+  const prevPhase = il.phase;
   if (state.debugTimeOverride === null) {
     il.phase += dt;
     if (il.phase >= il.duration) {
@@ -115,6 +116,12 @@ export function stepIdleLife({
       il.phase = 0;
       return result;
     }
+  }
+
+  // Trigger cozy idle voice cues cleanly on behavior entry
+  if (prevPhase < 0.08 && il.phase >= 0.08 && sound) {
+    if (il.active === 'stretch') sound.playVoice('stretch_ah');
+    else if (il.active === 'yawn') sound.playVoice('yawn_sleepy');
   }
 
   const p = il.phase;

@@ -24,27 +24,48 @@ export function getDomRefs() {
     togMouse: document.getElementById('tog-mouse'),
     togBlink: document.getElementById('tog-blink'),
     togBlush: document.getElementById('tog-blush'),
+    togVoice: document.getElementById('tog-voice'),
+    togSfx: document.getElementById('tog-sfx'),
+    volSlider: document.getElementById('vol-slider'),
+    volValEl: document.getElementById('vol-val'),
     togPlayground: document.getElementById('tog-playground'),
     togAI: document.getElementById('tog-ai'),
     togHitboxes: document.getElementById('tog-hitboxes'),
   };
 }
 
-export function bindInspectorUI({ dom, state, springs, rig, camState, playground, lipSync, isPlaygroundActive, actions }) {
+export function bindInspectorUI({ dom, state, springs, rig, camState, playground, lipSync, sound, isPlaygroundActive, actions }) {
   const {
     bounceSlider, bounceValEl, depthSlider, depthValEl,
     turnSlider, turnValEl, eyeOpenSlider, eyeOpenValEl,
     btnPickup, btnTalkDemo, togMouse, togBlink, togBlush,
+    togVoice, togSfx, volSlider, volValEl,
     togPlayground, togAI, togHitboxes,
   } = dom;
   const { posXSpring, posYSpring, squishSpring, headSquishSpring, ahogeSpring, eyeShineSpringY, tailL1, tailR1 } = springs;
+
+  const EXPR_VOICE = {
+    happy:     'headpat',
+    hearts:    'headpat_love',
+    smug:      'smug_nya',
+    shy:       'shy_fidget',
+    teary:     'teary_whimper',
+    pouty:     'pout_hmph',
+    sleepy:    'yawn_sleepy',
+    surprised: 'pickup',
+    panic:     'arm_pull',
+    dizzy:     'tail_pull',
+  };
 
   document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => actions.setMode(b.dataset.mode); });
   document.querySelectorAll('[data-expr]').forEach((b) => {
     b.onclick = () => {
       if (state.activeMode === 'dance') state.danceUserExprLock = true;
       if (state.activeMode === 'sit' || playground.state === 'SIT') state.sitUserExprLock = true;
-      actions.setExpression(b.dataset.expr, 0);
+      const expr = b.dataset.expr;
+      actions.setExpression(expr, 0);
+      if (expr === 'starry' || expr === 'hearts') sound?.playSfx('sparkle', 0.85);
+      if (EXPR_VOICE[expr]) sound?.playVoice(EXPR_VOICE[expr]);
     };
   });
   document.querySelectorAll('[data-hand]').forEach((b) => { b.onclick = () => actions.setHandForm(b.dataset.hand); });
@@ -112,6 +133,32 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
   };
   togBlink.onclick = () => { state.autoBlinkEnabled = !state.autoBlinkEnabled; togBlink.classList.toggle('active', state.autoBlinkEnabled); };
   togBlush.onclick = () => { state.extraBlushEnabled = !state.extraBlushEnabled; togBlush.classList.toggle('active', state.extraBlushEnabled); };
+
+  if (togVoice) {
+    togVoice.onclick = () => {
+      const next = !sound.voiceEnabled;
+      sound.setVoiceEnabled(next);
+      togVoice.classList.toggle('active', next);
+      togVoice.textContent = next ? 'Voice ON' : 'Voice OFF';
+      if (next) sound.playVoice('wave_hi', { force: true });
+    };
+  }
+  if (togSfx) {
+    togSfx.onclick = () => {
+      const next = !sound.sfxEnabled;
+      sound.setSfxEnabled(next);
+      togSfx.classList.toggle('active', next);
+      togSfx.textContent = next ? 'SFX ON' : 'SFX OFF';
+      if (next) sound.playSfx('pop', 0.9);
+    };
+  }
+  if (volSlider) {
+    volSlider.addEventListener('input', (e) => {
+      const pct = parseFloat(e.target.value);
+      sound.setVolume(pct / 100);
+      if (volValEl) volValEl.textContent = `${Math.round(pct)}%`;
+    });
+  }
 
   bounceSlider.addEventListener('input', (e) => {
     state.bounceScale = parseFloat(e.target.value) / 100;

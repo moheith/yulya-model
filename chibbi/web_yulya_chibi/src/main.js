@@ -18,6 +18,7 @@ import { buildYulyaRig } from './rig/buildRig.js';
 import { stepTurnaround } from './rig/turnaround.js';
 import { createRigState } from './animation/state.js';
 import { YulyaLipSync } from './animation/lipsync.js';
+import { YulyaSoundEngine } from './audio/soundEngine.js';
 import { computeBasePose, smoothPoseAndPlaceRoot } from './animation/poseController.js';
 import { applyGesturesAndPulls, triggerHeadpatAction, triggerAngryTeaseAction } from './animation/gestureController.js';
 import { stepBlink, stepFaceAndBones } from './animation/faceController.js';
@@ -36,6 +37,11 @@ const rig = buildYulyaRig(scene, shaders);
 const { state, springs } = createRigState();
 const bodyPull = new YulyaBodyPull();
 const lipSync = new YulyaLipSync();
+const sound = new YulyaSoundEngine({
+  onAnalyserReady: (analyser) => lipSync.connectAudioAnalyser(analyser),
+});
+window.addEventListener('pointerdown', () => sound.ensureUnlocked(), { passive: true });
+window.addEventListener('keydown', () => sound.ensureUnlocked(), { passive: true });
 
 function isPlaygroundActive() {
   return playground.enabled && camState.preset === 'playground';
@@ -73,6 +79,7 @@ const actions = {
     document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
     if (mode === 'wave') {
       actions.setExpression('wink_l', 0); state.blushTarget = 0.55; springs.squishSpring.impulse(0.55); springs.ahogeSpring.impulse(3.8);
+      sound.playVoice('wave_hi');
     } else if (mode === 'walk') {
       actions.setExpression('relaxed', 0); state.blushTarget = 0.24; springs.squishSpring.impulse(0.45); springs.ahogeSpring.impulse(2.4);
     } else if (mode === 'turn') {
@@ -89,19 +96,27 @@ const actions = {
       actions.setExpression('relaxed', 0); state.blushTarget = 0.20; springs.squishSpring.impulse(0.28); springs.ahogeSpring.impulse(2.0);
     } else if (mode === 'hop') {
       actions.setExpression('happy', 0); state.blushTarget = 0.68; rig.burstSparkles(rig.chibiRoot.position.x, rig.chibiRoot.position.y + 0.65);
+      sound.playSfx('sparkle', 0.9);
+      sound.playVoice('jump_hop');
     } else if (mode === 'dance') {
       state.dancePhase = 0;
       state.danceUserExprLock = false;
       actions.setExpression('relaxed', 0); state.blushTarget = 0.44; springs.squishSpring.impulse(0.85); springs.ahogeSpring.impulse(4.2);
       rig.burstSparkles(rig.chibiRoot.position.x, rig.chibiRoot.position.y + 0.55);
+      sound.playSfx('sparkle', 0.95);
+      sound.playVoice('dance_yay');
     } else if (mode === 'shy') {
       actions.setExpression('shy', 0); state.blushTarget = 1.0; springs.headTiltSpring.impulse(0.22);
+      sound.playVoice('shy_fidget');
     } else if (mode === 'doze') {
       actions.setExpression('sleepy', 0); state.blushTarget = 0.38;
+      sound.playVoice('yawn_sleepy');
     } else if (mode === 'sit') {
       state.sitKickPhase = 0;
       state.sitUserExprLock = false;
       actions.setExpression('happy', 0); state.blushTarget = 0.58;
+      sound.playSfx('pop', 0.85);
+      sound.playVoice('sit_comfy');
       if (playground.enabled) playground.triggerSitNow();
     } else {
       actions.setExpression('relaxed', 0);
@@ -118,24 +133,32 @@ const actions = {
     if (form === 'flipoff') {
       actions.setExpression('pouty', 0);
       state.blushTarget = 0.78;
-      playground.showEmote('Hmph!! 💢', 1.6);
+      playground.showEmote('Fuck you! Baka!! 💢', 1.8);
+      sound.playVoice('flipoff', { force: true });
       springs.squishSpring.impulse(0.8 * state.bounceScale);
       springs.ahogeSpring.impulse(5.5 * state.bounceScale);
     } else if (form === 'catpaw') {
       actions.setExpression('smug', 0);
       playground.showEmote('Nyaa~ :3', 1.3);
+      sound.playVoice('smug_nya', { force: true });
     } else if (form === 'shy') {
       actions.setExpression('shy', 0);
       playground.showEmote('U-um... 👉👈', 1.3);
+      sound.playVoice('shy_fidget', { force: true });
     } else if (form === 'thumbsup') {
       actions.setExpression('happy', 0);
       playground.showEmote('Nice!! 👍', 1.3);
+      sound.playSfx('sparkle', 0.8);
+      sound.playVoice('headpat');
     } else if (form === 'point') {
       actions.setExpression('pouty', 0);
-      playground.showEmote('Hey you!! ☝', 1.3);
+      playground.showEmote('Hmph! Hands off! ☝', 1.3);
+      sound.playVoice('tease_warn', { force: true });
     } else if (form === 'peace') {
       actions.setExpression('wink_l', 0);
       playground.showEmote('Peace~ ✌', 1.3);
+      sound.playSfx('sparkle', 0.8);
+      sound.playVoice('wave_hi');
     }
   },
 
@@ -153,11 +176,11 @@ const actions = {
   },
 
   triggerHeadpat() {
-    triggerHeadpatAction({ state, springs, rig, bodyPull, actions });
+    triggerHeadpatAction({ state, springs, rig, bodyPull, sound, playground, actions });
   },
 
   triggerAngryTease(level = 1, side = -1, part = 'cheek_l') {
-    triggerAngryTeaseAction({ state, springs, actions }, level, side, part);
+    triggerAngryTeaseAction({ state, springs, sound, playground, actions }, level, side, part);
   },
 
   resetAll() {
@@ -168,6 +191,10 @@ const actions = {
     state.mouseTrackEnabled = true; dom.togMouse.classList.add('active');
     state.autoBlinkEnabled = true; dom.togBlink.classList.add('active');
     state.extraBlushEnabled = false; dom.togBlush.classList.remove('active');
+    sound.stopVoice();
+    sound.setVoiceEnabled(true); if (dom.togVoice) { dom.togVoice.classList.add('active'); dom.togVoice.textContent = 'Voice ON'; }
+    sound.setSfxEnabled(true); if (dom.togSfx) { dom.togSfx.classList.add('active'); dom.togSfx.textContent = 'SFX ON'; }
+    sound.setVolume(0.85); if (dom.volSlider) { dom.volSlider.value = '85'; } if (dom.volValEl) { dom.volValEl.textContent = '85%'; }
     state.playgroundWanted = true; dom.togPlayground.classList.add('active'); dom.togPlayground.textContent = 'Boxes ON';
     playground.setAutoExplore(true); dom.togAI.classList.add('active');
     playground.setShowHitboxes(false); dom.togHitboxes.classList.remove('active');
@@ -204,6 +231,8 @@ const playground = new YulyaPlayground({
       springs.tailL1.impulse(-0.24 * state.bounceScale);
       springs.tailR1.impulse(0.24 * state.bounceScale);
       rig.burstDustPuffs(playground.x, playground.footY, 0.72);
+      sound.playSfx('pop', 0.85);
+      sound.playVoice('jump_hop');
       if (vel > 5.0) {
         actions.setExpression('starry', 1.2);
         rig.burstSparkles(playground.x, playground.footY + 0.12);
@@ -220,6 +249,7 @@ const playground = new YulyaPlayground({
       springs.tailL1.impulse(-0.26 * impact * state.bounceScale);
       springs.tailR1.impulse(0.26 * impact * state.bounceScale);
       rig.burstDustPuffs(lx, ly, Math.max(0.65, impact));
+      sound.playSfx('land', Math.max(0.45, impact));
       if (impact > 0.65) rig.burstSparkles(lx, ly + 0.06);
     },
     onBounce: (bx, by) => {
@@ -231,6 +261,8 @@ const playground = new YulyaPlayground({
       state.blushTarget = 0.65;
       rig.burstDustPuffs(bx, by, 1.25);
       rig.burstSparkles(bx, by + 0.10);
+      sound.playSfx('bounce', 1.1);
+      sound.playVoice('bounce_boing', { force: true });
     },
     onHeadBump: (bx, by) => {
       springs.headSquishSpring.impulse(2.6 * state.bounceScale);
@@ -238,11 +270,15 @@ const playground = new YulyaPlayground({
       springs.ahogeSpring.impulse(5.5 * state.bounceScale);
       actions.setExpression('surprised', 1.0);
       rig.burstSparkles(bx, by - 0.05);
+      sound.playSfx('bonk', 1.0);
+      sound.playVoice('bonk');
     },
     onSit: () => {
       springs.squishSpring.impulse(1.15 * state.bounceScale);
       springs.ahogeSpring.impulse(2.4 * state.bounceScale);
       if (state.targetExpr === 'relaxed' || state.targetExpr === 'surprised') actions.setExpression('happy', 1.8);
+      sound.playSfx('pop', 0.8);
+      sound.playVoice('sit_comfy');
     },
     onThrow: (speed) => {
       springs.squishSpring.impulse(-1.9 * state.bounceScale);
@@ -253,6 +289,8 @@ const playground = new YulyaPlayground({
       actions.setExpression(speed > 5.2 ? 'panic' : 'surprised', 1.3);
       state.blushTarget = 0.85;
       rig.burstSparkles(playground.x, playground.footY + 0.55 * state.chibiScale);
+      sound.playSfx('whoosh', Math.min(1.3, 0.7 + speed * 0.12));
+      sound.playVoice('fling', { force: true });
     },
     onWallBounce: (wx, wy, dirX, impactSpeed) => {
       springs.squishSpring.impulse(Math.min(2.8, 1.15 + impactSpeed * 0.34) * state.bounceScale);
@@ -263,19 +301,21 @@ const playground = new YulyaPlayground({
       actions.setExpression('dizzy', 1.35);
       state.blushTarget = 0.82;
       rig.burstSparkles(wx, wy);
+      sound.playSfx('bonk', Math.min(1.3, 0.75 + impactSpeed * 0.15));
+      sound.playVoice('bonk');
     },
   },
 });
 
 // 4. Bind pointer controls, Inspector UI & Public SDK
 bindPointerControls({
-  canvas: dom.canvas, camera, camState, rig, state, springs, bodyPull, playground, isPlaygroundActive, actions,
+  canvas: dom.canvas, camera, camState, rig, state, springs, bodyPull, playground, sound, isPlaygroundActive, actions,
 });
 bindInspectorUI({
-  dom, state, springs, rig, camState, playground, lipSync, isPlaygroundActive, actions,
+  dom, state, springs, rig, camState, playground, lipSync, sound, isPlaygroundActive, actions,
 });
 createYulyaSDK({
-  gpuRenderer, dom, camera, camState, rig, shaders, state, springs, playground, bodyPull, lipSync, isPlaygroundActive, actions,
+  gpuRenderer, dom, camera, camState, rig, shaders, state, springs, playground, bodyPull, lipSync, sound, isPlaygroundActive, actions,
 });
 
 // 5. 60 FPS Live2D animation, physics & hitbox loop
@@ -385,7 +425,7 @@ function animate() {
   const breathLag = Math.sin(t * 2.15 - 0.55);
 
   const ls = lipSync.step(dt, state.debugTimeOverride !== null);
-  const idleLife = stepIdleLife({ dt, t, state, springs, bodyPull, pgState, lipSync });
+  const idleLife = stepIdleLife({ dt, t, state, springs, bodyPull, pgState, lipSync, sound });
 
   const pose = computeBasePose({
     dt, t, breath, breathLag, state, springs, bodyPull, pgState, rvx, rvy, actions, idleLife,
@@ -397,6 +437,7 @@ function animate() {
       const fx = pgState ? pgState.x : rx;
       const fy = pgState ? pgState.footY : -0.84;
       rig.burstDustPuffs(fx, fy, 0.85);
+      sound.playSfx('land', 0.65);
     },
   });
   applyGesturesAndPulls({ dt, t, state, springs, bodyPull, pgState, pose });
@@ -406,7 +447,7 @@ function animate() {
   const hSq = springs.headSquishSpring.step(dt);
 
   stepBlink({ dt, t, state, springs, talkBlinkPulse: ls.talkBlinkPulse });
-  const turnInfo = stepTurnaround({ dt, t, breath, rig, state, springs, bodyPull, pgState, pose });
+  const turnInfo = stepTurnaround({ dt, t, breath, rig, state, springs, bodyPull, pgState, pose, sound });
   stepFaceAndBones({ dt, t, breath, breathLag, sq, hSq, rig, shaders, state, springs, bodyPull, ls, idleLife, pose, turnInfo, actions });
   rig.stepSparkles(dt);
   rig.stepDustPuffs(dt);
