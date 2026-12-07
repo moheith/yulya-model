@@ -97,20 +97,20 @@ export function stepFaceAndBones({
   walkLegL.passingMesh.visible = pose.legLMode === 'walk_passing';
   walkLegL.pushMesh.visible    = pose.legLMode === 'walk_push';
   walkLegL.sitMesh.visible     = pose.legLMode === 'sit';
-  walkLegL.sitKickMesh.visible = pose.legLMode === 'sit_kick';
   walkLegL.danceKickMesh.visible = pose.legLMode === 'dance_kick';
   walkLegL.contactMesh.renderOrder = walkLegL.passingMesh.renderOrder = walkLegL.pushMesh.renderOrder = pose.legLOrder;
   walkLegL.setTint(pose.legLOrder === Z.LEG_BACK ? 0.84 : pose.legLTint);
+  walkLegL.matSit.uniforms.uSwing.value += (pose.sitSwingL - walkLegL.matSit.uniforms.uSwing.value) * jLerp;
 
   meshLegR.visible = pose.legRMode === 'stand';
   walkLegR.contactMesh.visible = pose.legRMode === 'walk_contact';
   walkLegR.passingMesh.visible = pose.legRMode === 'walk_passing';
   walkLegR.pushMesh.visible    = pose.legRMode === 'walk_push';
   walkLegR.sitMesh.visible     = pose.legRMode === 'sit';
-  walkLegR.sitKickMesh.visible = pose.legRMode === 'sit_kick';
   walkLegR.danceKickMesh.visible = pose.legRMode === 'dance_kick';
   walkLegR.contactMesh.renderOrder = walkLegR.passingMesh.renderOrder = walkLegR.pushMesh.renderOrder = pose.legROrder;
   walkLegR.setTint(pose.legROrder === Z.LEG_BACK ? 0.84 : pose.legRTint);
+  walkLegR.matSit.uniforms.uSwing.value += (pose.sitSwingR - walkLegR.matSit.uniforms.uSwing.value) * jLerp;
 
   const turnStanceX = state.activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + poseSmooth.legLStride + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + poseSmooth.legLLift, 0);

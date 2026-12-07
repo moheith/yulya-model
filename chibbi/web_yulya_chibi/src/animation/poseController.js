@@ -51,6 +51,8 @@ export function computeBasePose({
     legRScaleY: 1.0,
     legLTint: 1.0,
     legRTint: 1.0,
+    sitSwingL: 0.0,
+    sitSwingR: 0.0,
     armLStretch: 1.0,
     armRStretch: 1.0,
     kneeLTarget: 0,
@@ -144,10 +146,10 @@ export function computeBasePose({
       onTurnUiSync(Math.round(pose.modeTurnDeg));
     }
   } else if (state.activeMode === 'sit' || (pgState && pgState.state === 'SIT')) {
-    // 8.0-second 3-phase cozy sitting choreography matched to `preview_sitting_swing.mp4`:
-    //   Phase 1 (0.00-3.90s): Alternating pendulum leg kicks over the bench edge with depth shading
-    //   Phase 2 (3.90-5.95s): Joyful double-leg forward kick-up showing purple boot soles + happy laugh
-    //   Phase 3 (5.95-8.00s): Soft relaxed settle & gentle dangle sway with sparkling open eyes
+    // 8.0-second silky-smooth continuous sitting choreography (zero binary sprite pops!):
+    //   Phase 1 (0.00-4.40s): Calm, gentle alternating shin pendulum dangle with soft under-bench depth shading
+    //   Phase 2 (4.40-6.20s): Soft cute synced double-toe lift with warm happy smile & subtle tail sway
+    //   Phase 3 (6.20-8.00s): Extra-calm relaxed rest dangle with sparkling open eyes
     pose.forceUngrounded = true;
     pose.useSitArms = true;
     const onBench = !!(pgState && pgState.onPlatform);
@@ -156,109 +158,74 @@ export function computeBasePose({
     state.sitKickPhase = (state.sitKickPhase + dt) % 8.0;
     const sT = state.debugTimeOverride !== null ? ((t % 8.0) + 8.0) % 8.0 : state.sitKickPhase;
 
-    // Gentle cozy expression cycle (happy -> relaxed blinking -> happy laugh on double-kick -> relaxed)
     if (!state.sitUserExprLock && !bodyPull.activePart) {
-      const wantExpr = (sT < 1.25 || (sT >= 3.95 && sT < 6.05)) ? 'happy' : 'relaxed';
+      const wantExpr = (sT < 1.20 || (sT >= 4.45 && sT < 6.15)) ? 'happy' : 'relaxed';
       if (state.targetExpr !== wantExpr) actions.setExpression(wantExpr, 0);
       if (wantExpr === 'relaxed') state.blushTarget = 0.36;
     }
 
-    const sway = Math.sin(sT * 1.57); // gentle 4s cozy sway
+    pose.legLMode = pose.legRMode = 'sit';
+    pose.legLStrideX =  3 * PX;
+    pose.legRStrideX = -3 * PX;
 
-    if (sT < 3.90) {
-      // Phase 1: Lively alternating pendulum swings (forward kick enlarges & lifts, back tuck darkens softly)
-      const p1 = sT * 3.35;
-      const kL = Math.sin(p1);
-      const kR = -kL;
-      const fwdL = Math.max(0, kL);
-      const fwdR = Math.max(0, kR);
-      const backL = Math.max(0, -kL);
-      const backR = Math.max(0, -kR);
+    const sway = Math.sin(sT * 1.57);
+    let swingL = 0.0;
+    let swingR = 0.0;
 
-      pose.legLMode = kL > 0.56 ? 'sit_kick' : 'sit';
-      pose.legRMode = kR > 0.56 ? 'sit_kick' : 'sit';
-
-      if (pose.legLMode === 'sit_kick') {
-        pose.legLRot = -0.10 - (kL - 0.56) * 0.34;
-        pose.legLLift = 0.046 + (kL - 0.56) * 0.036;
-        pose.legLStrideX = 2 * PX;
-        pose.legLScale = 0.98 + (kL - 0.56) * 0.08;
-        pose.legLScaleY = 1.0;
-      } else {
-        pose.legLRot = -0.04 + kL * 0.095;
-        pose.legLLift = 0.016 + fwdL * 0.030 - backL * 0.008;
-        pose.legLStrideX = 4 * PX;
-        pose.legLScale = 0.95 + fwdL * 0.06 - backL * 0.05;
-        pose.legLScaleY = 0.94 + fwdL * 0.04 - backL * 0.08;
-      }
-
-      if (pose.legRMode === 'sit_kick') {
-        pose.legRRot = 0.10 + (kR - 0.56) * 0.34;
-        pose.legRLift = 0.046 + (kR - 0.56) * 0.036;
-        pose.legRStrideX = -2 * PX;
-        pose.legRScale = 0.98 + (kR - 0.56) * 0.08;
-        pose.legRScaleY = 1.0;
-      } else {
-        pose.legRRot = 0.04 + kR * 0.095;
-        pose.legRLift = 0.016 + fwdR * 0.030 - backR * 0.008;
-        pose.legRStrideX = -4 * PX;
-        pose.legRScale = 0.95 + fwdR * 0.06 - backR * 0.05;
-        pose.legRScaleY = 0.94 + fwdR * 0.04 - backR * 0.08;
-      }
-
-      pose.legLTint = 1.0 - backL * 0.13;
-      pose.legRTint = 1.0 - backR * 0.13;
-      pose.modeTilt = sway * 0.062 + kL * 0.022;
-      pose.modeBodyX = sway * 0.09;
-      pose.modeBodyZ = sway * 0.12;
-      squishSpring.target = (0.048 + breath * 0.024 + Math.abs(kL) * 0.018) * bounceScale;
-    } else if (sT < 5.95) {
-      // Phase 2: Adorable synced double-leg forward kick-up (t=4.17s..5.75s in Flow preview!)
-      const u = (sT - 3.90) / 2.05;
-      const lift = Math.sin(u * Math.PI);
-      const kickEnv = Math.pow(lift, 0.65);
-      const wiggle = Math.sin(u * Math.PI * 5.0) * 0.095 * lift;
-
-      pose.legLMode = kickEnv > 0.28 ? 'sit_kick' : 'sit';
-      pose.legRMode = kickEnv > 0.28 ? 'sit_kick' : 'sit';
-      pose.legLRot = -0.14 - kickEnv * 0.24 + wiggle;
-      pose.legRRot =  0.14 + kickEnv * 0.24 - wiggle;
-      pose.legLLift = 0.024 + kickEnv * 0.056;
-      pose.legRLift = 0.024 + kickEnv * 0.056;
-      pose.legLStrideX =  2 * PX;
-      pose.legRStrideX = -2 * PX;
-      pose.legLScale = pose.legRScale = 0.96 + kickEnv * 0.09;
-      pose.legLScaleY = pose.legRScaleY = 0.98 + kickEnv * 0.04;
-      pose.legLTint = pose.legRTint = 1.0;
-
-      pose.danceTailFlare = 0.20 * kickEnv;
-      pose.modeTilt = Math.sin(u * Math.PI * 2.0) * 0.075;
-      pose.modeBodyX = Math.sin(u * Math.PI * 2.0) * 0.08;
-      pose.modeBodyZ = Math.sin(u * Math.PI * 2.0) * 0.14;
-      squishSpring.target = (0.032 + kickEnv * 0.075 + breath * 0.02) * bounceScale;
+    if (sT < 4.40) {
+      // Smooth calm alternating pendulum dangle (~2.9s full cycle, fades smoothly at boundaries)
+      const env = Math.sin(Math.min(1, sT / 0.55) * Math.PI * 0.5) * Math.sin(Math.min(1, (4.40 - sT) / 0.55) * Math.PI * 0.5);
+      const k = Math.sin(sT * 2.15) * env;
+      swingL =  k * 0.65;
+      swingR = -k * 0.65;
+      pose.legLRot = -0.02 + k * 0.032;
+      pose.legRRot =  0.02 + k * 0.032;
+      pose.legLLift = 0.015 + Math.max(0, swingL) * 0.016;
+      pose.legRLift = 0.015 + Math.max(0, swingR) * 0.016;
+      pose.modeTilt = sway * 0.048 + k * 0.012;
+      pose.modeBodyX = sway * 0.065;
+      pose.modeBodyZ = sway * 0.095;
+      squishSpring.target = (0.048 + breath * 0.022) * bounceScale;
+    } else if (sT < 6.20) {
+      // Soft eased double-toe forward lift (zero-slope sin² bell curve -> buttery smooth entry & exit!)
+      const u = (sT - 4.40) / 1.80;
+      const s = Math.sin(u * Math.PI);
+      const lift = s * s;
+      const micro = Math.sin(u * Math.PI * 2.0) * 0.08 * lift;
+      swingL = 0.12 + lift * 0.72 + micro;
+      swingR = 0.12 + lift * 0.72 - micro;
+      pose.legLRot = -0.022 - lift * 0.042;
+      pose.legRRot =  0.022 + lift * 0.042;
+      pose.legLLift = 0.018 + lift * 0.026;
+      pose.legRLift = 0.018 + lift * 0.026;
+      pose.danceTailFlare = 0.09 * lift;
+      pose.modeTilt = Math.sin(u * Math.PI * 2.0) * 0.052;
+      pose.modeBodyX = Math.sin(u * Math.PI * 2.0) * 0.055;
+      pose.modeBodyZ = Math.sin(u * Math.PI * 2.0) * 0.09;
+      squishSpring.target = (0.042 + lift * 0.045 + breath * 0.02) * bounceScale;
     } else {
-      // Phase 3: Cozy relaxed settle & gentle slow dangling sway
-      const u = (sT - 5.95) / 2.05;
-      const dL = Math.sin(u * Math.PI * 2.0) * 0.45;
-      const dR = -dL;
-      pose.legLMode = pose.legRMode = 'sit';
-      pose.legLRot = -0.025 + dL * 0.065;
-      pose.legRRot =  0.025 + dR * 0.065;
-      pose.legLLift = 0.015 + Math.max(0, dL) * 0.018;
-      pose.legRLift = 0.015 + Math.max(0, dR) * 0.018;
-      pose.legLStrideX =  4 * PX;
-      pose.legRStrideX = -4 * PX;
-      pose.legLScale = 0.95 + Math.max(0, dL) * 0.03;
-      pose.legRScale = 0.95 + Math.max(0, dR) * 0.03;
-      pose.legLScaleY = 0.93 + dL * 0.04;
-      pose.legRScaleY = 0.93 + dR * 0.04;
-      pose.legLTint = 1.0 - Math.max(0, -dL) * 0.08;
-      pose.legRTint = 1.0 - Math.max(0, -dR) * 0.08;
-
-      pose.modeTilt = sway * 0.042;
-      pose.modeBodyZ = sway * 0.08;
-      squishSpring.target = (0.052 + breath * 0.028) * bounceScale;
+      // Extra-calm relaxed settle dangle
+      const u = (sT - 6.20) / 1.80;
+      const d = Math.sin(u * Math.PI * 2.0) * 0.28;
+      swingL =  d;
+      swingR = -d;
+      pose.legLRot = -0.018 + d * 0.025;
+      pose.legRRot =  0.018 + d * 0.025;
+      pose.legLLift = 0.014 + Math.max(0, swingL) * 0.010;
+      pose.legRLift = 0.014 + Math.max(0, swingR) * 0.010;
+      pose.modeTilt = sway * 0.036;
+      pose.modeBodyZ = sway * 0.07;
+      squishSpring.target = (0.052 + breath * 0.026) * bounceScale;
     }
+
+    pose.sitSwingL = swingL;
+    pose.sitSwingR = swingR;
+    pose.legLScale = 0.96;
+    pose.legRScale = 0.96;
+    pose.legLScaleY = 0.96;
+    pose.legRScaleY = 0.96;
+    pose.legLTint = 1.0 - Math.max(0, -swingL) * 0.11 + Math.max(0, swingL) * 0.02;
+    pose.legRTint = 1.0 - Math.max(0, -swingR) * 0.11 + Math.max(0, swingR) * 0.02;
 
     // Keep propped bench hands gently planted on seat edge as torso sways
     pose.armLBaseRot = -pose.modeBodyZ * 0.14 + breathLag * 0.02;

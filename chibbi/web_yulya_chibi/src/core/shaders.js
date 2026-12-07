@@ -164,6 +164,44 @@ export function createRigShaders(renderer) {
     });
   }
 
+  /** Smooth 2.5D seated-leg pendulum shader: knee stays anchored on the seat while shin & boot glide forward/back cleanly. */
+  function makeSitLegWarpMat(url, sideSign) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        uTex: { value: loadTex(url) },
+        uSide: { value: sideSign },
+        uSwing: { value: 0.0 },
+        uTint: { value: 1.0 },
+        uOpacity: { value: 1.0 },
+      },
+      vertexShader: `
+        uniform float uSide, uSwing;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          float shin = smoothstep(0.66, 0.10, uv.y);
+          float toe  = smoothstep(0.36, 0.02, uv.y);
+          float fwd  = max(0.0, uSwing);
+          float back = max(0.0, -uSwing);
+
+          float perspScale = 1.0 + fwd * 0.075 * shin - back * 0.068 * shin;
+          pos.x *= perspScale;
+
+          pos.y += fwd * 0.044 * shin + fwd * 0.014 * toe;
+          pos.y += back * 0.014 * shin;
+          pos.x += uSide * (fwd * 0.014 - back * 0.006) * shin;
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: TINT_OPACITY_FRAG,
+    });
+  }
+
   function makeLegWarpMat(url, sideSign, legHeight) {
     return new THREE.ShaderMaterial({
       transparent: true,
@@ -918,6 +956,7 @@ export function createRigShaders(renderer) {
     headWarpUniforms,
     makeSpriteMat,
     makeLegWarpMat,
+    makeSitLegWarpMat,
     makeArmWarpMat,
     makeTorsoWarpMat,
     makeNeckBridgeMat,
