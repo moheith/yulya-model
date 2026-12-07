@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { TURN_CONFIG } from '../config/constants.js';
+import { triggerIdleBehavior } from '../animation/idleLife.js';
 
 export function createYulyaSDK({
   gpuRenderer, dom, camera, camState, rig, shaders, state, springs,
@@ -32,6 +33,10 @@ export function createYulyaSDK({
     pgThrown: playground.thrown,
     pgTumbleAngle: +playground.tumbleAngle.toFixed(3),
     showSideSprint: rig.sprintGroup.visible,
+    sideFaceState: state.sideFaceState,
+    idleBehavior: state.idleLife.active,
+    idlePhase: +state.idleLife.phase.toFixed(2),
+    landTimer: +state.landTimer.toFixed(3),
     zoneLabels: bodyPull.zones.map((z) => z.label).filter(Boolean),
     showHitboxes: playground.showHitboxes,
     bodyX: +torsoWarpUniforms.uBodyX.value.toFixed(3),
@@ -76,6 +81,7 @@ export function createYulyaSDK({
     setTurnDeg,
     headpat: () => actions.triggerHeadpat(),
     blink: () => { state.blinkProgress = 0; },
+    triggerIdleBehavior: (kind) => triggerIdleBehavior(state, kind),
     jump: (vel = 4.7) => {
       if (isPlaygroundActive()) playground.triggerJump(vel);
       else springs.posYSpring.impulse(3.4 * state.bounceScale);
@@ -100,6 +106,11 @@ export function createYulyaSDK({
     triggerHeadpat: actions.triggerHeadpat,
     setBlinkOverride: (val) => { state.debugBlinkOverride = val; },
     setTimeOverride: (val) => { state.debugTimeOverride = val; },
+    setIdleBehaviorPhase: (kind, phase = 0) => {
+      triggerIdleBehavior(state, kind);
+      state.idleLife.phase = phase;
+    },
+    burstDust: (cx = 0, fy = -0.84, strength = 1.0) => rig.burstDustPuffs(cx, fy, strength),
     setTurnDeg,
     setMouse: (x, y, instant = true) => {
       state.mouseRaw.set(x, y);

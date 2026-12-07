@@ -469,9 +469,27 @@ export function buildYulyaRig(scene, shaders) {
   sprintBodyBone.position.set(bodyLocalX, bodyLocalY, 0);
   sprintGroup.add(sprintBodyBone);
 
+  const sprintBodyGeo = makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_BODY_U, SPRINT_BODY_V, 28, 36);
   const matSprintBody = makeTurnViewWarpMat('/rig_parts/side_sprint_body.png', 1.0);
-  const meshSprintBody = new THREE.Mesh(makePivotedGeo(SPRINT_W, SPRINT_H, SPRINT_BODY_U, SPRINT_BODY_V, 28, 36), matSprintBody);
+  const meshSprintBody = new THREE.Mesh(sprintBodyGeo, matSprintBody);
   meshSprintBody.renderOrder = Z.SPRINT_BODY;
+
+  // UV-locked 90° side-profile living face overlays (blink, joyful sprint smile, excited grin)
+  const matSprintFaceBlink = makeTurnViewWarpMat('/rig_parts/side_face_blink.png', 1.0);
+  const matSprintFaceHappy = makeTurnViewWarpMat('/rig_parts/side_face_happy.png', 1.0);
+  const matSprintFaceExcited = makeTurnViewWarpMat('/rig_parts/side_face_excited.png', 1.0);
+  matSprintFaceBlink.uniforms.uOpacity.value = 0.0;
+  matSprintFaceHappy.uniforms.uOpacity.value = 0.0;
+  matSprintFaceExcited.uniforms.uOpacity.value = 0.0;
+  const meshSprintFaceBlink = new THREE.Mesh(sprintBodyGeo, matSprintFaceBlink);
+  const meshSprintFaceHappy = new THREE.Mesh(sprintBodyGeo, matSprintFaceHappy);
+  const meshSprintFaceExcited = new THREE.Mesh(sprintBodyGeo, matSprintFaceExcited);
+  meshSprintFaceBlink.renderOrder = Z.SPRINT_FACE;
+  meshSprintFaceHappy.renderOrder = Z.SPRINT_FACE;
+  meshSprintFaceExcited.renderOrder = Z.SPRINT_FACE;
+  meshSprintFaceBlink.visible = false;
+  meshSprintFaceHappy.visible = false;
+  meshSprintFaceExcited.visible = false;
 
   const matSprintLegB = makeTurnSideLegWarpMat('/rig_parts/side_sprint_leg.png', 0.80);
   const matSprintLegF = makeTurnSideLegWarpMat('/rig_parts/side_sprint_leg.png', 1.00);
@@ -503,7 +521,11 @@ export function buildYulyaRig(scene, shaders) {
   sprintArmBBone.add(meshSprintArmB);
   sprintArmFBone.add(meshSprintArmF);
 
-  sprintBodyBone.add(sprintArmBBone, sprintLegBBone, sprintLegFBone, meshSprintBody, sprintArmFBone);
+  sprintBodyBone.add(
+    sprintArmBBone, sprintLegBBone, sprintLegFBone, meshSprintBody,
+    meshSprintFaceExcited, meshSprintFaceHappy, meshSprintFaceBlink,
+    sprintArmFBone,
+  );
 
   const hitTargets = [
     meshFaceBase, meshTorso, meshArmL, meshArmR, meshLegL, meshLegR,
@@ -563,6 +585,95 @@ export function buildYulyaRig(scene, shaders) {
     spAttr.needsUpdate = true;
   }
 
+  // -------------------------------------------------------------------------
+  // Soft pastel landing, takeoff & sprint dust-puff cloud pool
+  // -------------------------------------------------------------------------
+  const DUST_N = 18;
+  const dustCanvas = document.createElement('canvas');
+  dustCanvas.width = 64;
+  dustCanvas.height = 64;
+  const dc = dustCanvas.getContext('2d');
+  // Puffy 3-lobe anime pastel dust cloud (crisp white core + soft lavender-mist rim so it pops cleanly on light studio bg!)
+  const drawPuff = (x, y, rad, alpha) => {
+    const grad = dc.createRadialGradient(x, y, rad * 0.12, x, y, rad);
+    grad.addColorStop(0.0, `rgba(255, 255, 255, ${alpha})`);
+    grad.addColorStop(0.55, `rgba(232, 222, 252, ${alpha * 0.92})`);
+    grad.addColorStop(0.84, `rgba(196, 180, 234, ${alpha * 0.62})`);
+    grad.addColorStop(1.0, 'rgba(182, 165, 226, 0.0)');
+    dc.fillStyle = grad;
+    dc.beginPath();
+    dc.arc(x, y, rad, 0, Math.PI * 2);
+    dc.fill();
+  };
+  drawPuff(24, 36, 17, 0.92);
+  drawPuff(41, 37, 16, 0.90);
+  drawPuff(32, 27, 18, 0.96);
+  const dustTex = new THREE.CanvasTexture(dustCanvas);
+  const dustGeo = new THREE.PlaneGeometry(1, 1);
+  const dustMeshes = [];
+  const dustState = [];
+  for (let i = 0; i < DUST_N; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: dustTex,
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const m = new THREE.Mesh(dustGeo, mat);
+    m.visible = false;
+    m.renderOrder = Z.DUST_PUFFS;
+    scene.add(m);
+    dustMeshes.push(m);
+    dustState.push({ x: 0, y: 10, vx: 0, vy: 0, life: 0, maxLife: 0.46, size: 0.14, rot: 0, vrot: 0 });
+  }
+  let dustCursor = 0;
+
+  /** Burst symmetrical pastel dust clouds outward under boots (landing, takeoff, or sprint push). */
+  function burstDustPuffs(cx, footY, strength = 1.0, dirBias = 0) {
+    const count = Math.max(4, Math.min(8, Math.round(5 + strength * 2.5)));
+    for (let i = 0; i < count; i++) {
+      const side = dirBias !== 0 ? dirBias : (i % 2 === 0 ? -1 : 1);
+      const spread = 0.08 + Math.random() * 0.14;
+      const idx = dustCursor++ % DUST_N;
+      const d = dustState[idx];
+      d.x = cx + side * (0.07 + Math.random() * 0.07);
+      d.y = footY + 0.03 + Math.random() * 0.04;
+      d.vx = side * (0.42 + Math.random() * 0.55) * (0.75 + strength * 0.45);
+      d.vy = (0.18 + Math.random() * 0.30) * (0.7 + strength * 0.35);
+      d.maxLife = 0.36 + Math.random() * 0.16;
+      d.life = d.maxLife;
+      d.size = (0.13 + spread * 0.45) * THREE.MathUtils.clamp(0.8 + strength * 0.35, 0.75, 1.35);
+      d.rot = Math.random() * Math.PI * 2;
+      d.vrot = -side * (1.2 + Math.random() * 1.6);
+    }
+  }
+
+  function stepDustPuffs(dt) {
+    for (let i = 0; i < DUST_N; i++) {
+      const d = dustState[i];
+      const m = dustMeshes[i];
+      if (d.life > 0) {
+        d.life -= dt;
+        const p = 1.0 - Math.max(0, d.life / d.maxLife);
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.vx *= Math.exp(-3.8 * dt);
+        d.vy = d.vy * Math.exp(-2.6 * dt) + 0.14 * dt;
+        d.rot += d.vrot * dt;
+        const sc = d.size * (0.65 + p * 0.95);
+        m.visible = true;
+        m.position.set(d.x, d.y, 0.18);
+        m.rotation.z = d.rot;
+        m.scale.set(sc * 1.18, sc * 0.92, 1);
+        m.material.opacity = Math.sin(Math.min(1, p / 0.18) * Math.PI * 0.5) * Math.pow(1.0 - p, 1.35) * 0.88;
+      } else if (m.visible) {
+        m.visible = false;
+        m.material.opacity = 0;
+      }
+    }
+  }
+
   return {
     chibiRoot, groundPivot, hipsBone, HIPS_BASE_Y,
     LEG_L_BASE, LEG_R_BASE, ARM_L_BASE, ARM_R_BASE, HEAD_BASE_Y,
@@ -584,7 +695,10 @@ export function buildYulyaRig(scene, shaders) {
     sprintGroup, sprintBodyBone, bodyLocalX, bodyLocalY,
     sprintLegBBone, sprintLegFBone, matSprintLegB, matSprintLegF,
     sprintArmBBone, sprintArmFBone, matSprintBody,
+    meshSprintFaceBlink, meshSprintFaceHappy, meshSprintFaceExcited,
+    matSprintFaceBlink, matSprintFaceHappy, matSprintFaceExcited,
     hitTargets,
     burstSparkles, stepSparkles,
+    burstDustPuffs, stepDustPuffs,
   };
 }

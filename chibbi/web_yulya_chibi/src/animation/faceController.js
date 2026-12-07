@@ -15,9 +15,34 @@ const EXPR_CHANNELS = [
   'blushBridge', 'blushHatch', 'blushWarm', 'cheekPuff', 'gloom',
 ];
 
+/** Unified single/double blink engine shared by Front Live2D Eyes and 90° Side-Profile Blink overlay. */
+export function stepBlink({ dt, t, state, springs, talkBlinkPulse = false }) {
+  if (state.autoBlinkEnabled && state.blinkProgress < 0 && (t >= state.nextBlinkAt || talkBlinkPulse)) {
+    state.blinkProgress = 0;
+  }
+  if (state.blinkProgress >= 0) {
+    state.blinkProgress += dt / 0.175;
+    if (state.blinkProgress >= 1.0) {
+      state.blinkProgress = -1;
+      state.currentBlink = 0;
+      springs.eyeShineSpringY.impulse(0.14 * state.bounceScale);
+      state.nextBlinkAt = t + (Math.random() < 0.24 ? 0.22 : 2.6 + Math.random() * 2.4);
+    } else if (state.blinkProgress < 0.34) {
+      state.currentBlink = Math.pow(state.blinkProgress / 0.34, 0.78);
+    } else if (state.blinkProgress < 0.48) {
+      state.currentBlink = 1.0;
+    } else {
+      const u = (state.blinkProgress - 0.48) / 0.52;
+      state.currentBlink = Math.cos(u * Math.PI * 0.5);
+    }
+  }
+  state.effectiveBlink = state.debugBlinkOverride !== null ? state.debugBlinkOverride : state.currentBlink;
+  return state.effectiveBlink;
+}
+
 export function stepFaceAndBones({
   dt, t, breath, breathLag, sq, hSq,
-  rig, shaders, state, springs, bodyPull, lipSync, pose, turnInfo, actions,
+  rig, shaders, state, springs, bodyPull, ls, idleLife, pose, turnInfo, actions,
 }) {
   const {
     legWarpUniforms, torsoWarpUniforms, neckBridgeUniforms, headWarpUniforms,
@@ -47,9 +72,9 @@ export function stepFaceAndBones({
   const { showFront, frontDegYaw, turnYaw } = turnInfo;
   const { poseSmooth, exprState, bounceScale, parallaxScale, debugTimeOverride } = state;
 
-  // 1. Step Live2D vowel viseme & expressive talking head/eye engine BEFORE head/body transforms
-  const ls = lipSync.step(dt, debugTimeOverride !== null);
+  // 1. Apply talking head/eye performance + organic idle life offsets BEFORE head/body transforms
   const talkPoseScale = (state.pickedUp || state.activeMode === 'dance') ? 0.35 : 1.0;
+  const ilActive = !!(idleLife && idleLife.active !== 'none');
 
   bodyBendSpring.target = state.bodySmooth.x * parallaxScale
     + poseSmooth.modeBodyX
@@ -58,8 +83,14 @@ export function stepFaceAndBones({
   const bodyX = THREE.MathUtils.clamp(bodyBendSpring.step(dt), -1.35, 1.35);
   const bodyY = THREE.MathUtils.clamp(state.bodySmooth.y * parallaxScale, -1.2, 1.2);
   const bodyZ = THREE.MathUtils.clamp(bodyX * 0.65 + poseSmooth.modeBodyZ, -1.35, 1.35);
-  const angleX = THREE.MathUtils.clamp(state.headSmooth.x * parallaxScale + turnYaw * 0.96 + ls.talkHeadYaw * talkPoseScale, -1.30, 1.30);
-  const angleY = THREE.MathUtils.clamp(state.headSmooth.y * parallaxScale + breathLag * 0.035 + ls.talkHeadPitch * talkPoseScale, -1.2, 1.2);
+  const angleX = THREE.MathUtils.clamp(
+    state.headSmooth.x * parallaxScale + turnYaw * 0.96 + ls.talkHeadYaw * talkPoseScale + (ilActive ? idleLife.headYaw : 0),
+    -1.30, 1.30,
+  );
+  const angleY = THREE.MathUtils.clamp(
+    state.headSmooth.y * parallaxScale + breathLag * 0.035 + ls.talkHeadPitch * talkPoseScale + (ilActive ? idleLife.headPitch : 0),
+    -1.2, 1.2,
+  );
 
   headTiltSpring.target = -angleX * 0.095 + poseSmooth.modeTilt + breathLag * 0.012 + ls.talkHeadTilt * talkPoseScale;
   const headZ = headTiltSpring.step(dt);
@@ -206,7 +237,8 @@ export function stepFaceAndBones({
   );
   exprState.sweat += (sweatGoal - exprState.sweat) * eLerp;
 
-  const effBlushTarget = state.extraBlushEnabled ? Math.max(state.blushTarget, 0.90) : state.blushTarget;
+  const ilBlush = ilActive ? idleLife.blushBoost : 0;
+  const effBlushTarget = Math.min(1.0, (state.extraBlushEnabled ? Math.max(state.blushTarget, 0.90) : state.blushTarget) + ilBlush);
   headWarpUniforms.uBlush.value += (effBlushTarget - headWarpUniforms.uBlush.value) * bLerp;
   headWarpUniforms.uBlushBridge.value = state.extraBlushEnabled ? Math.max(exprState.blushBridge, 0.72) : exprState.blushBridge;
   headWarpUniforms.uBlushHatch.value = state.extraBlushEnabled ? Math.max(exprState.blushHatch, 0.75) : exprState.blushHatch;
@@ -246,8 +278,9 @@ export function stepFaceAndBones({
     (1.0 + breath * 0.025 + puffBreath * 0.5) * ls.jawScaleY,
     1.0,
   );
+  const activeMouthKey = (ilActive && idleLife.mouthOverride && ls.blend < 0.25) ? idleLife.mouthOverride : cfg.mouth;
   Object.entries(mouthMats).forEach(([k, mat]) => {
-    const exprGoal = (k === cfg.mouth ? 1.0 : 0.0) * (1.0 - ls.blend);
+    const exprGoal = (k === activeMouthKey ? 1.0 : 0.0) * (1.0 - ls.blend);
     mat.uniforms.uOpacity.value += (exprGoal - mat.uniforms.uOpacity.value) * (ls.blend > 0.05 ? Math.min(1.0, eLerp * 1.45) : eLerp);
   });
   VISEMES.forEach((v) => {
@@ -263,34 +296,18 @@ export function stepFaceAndBones({
   if (ls.talkShinePulse) {
     eyeShineSpringY.impulse(-0.085 * bounceScale);
   }
-  if (state.autoBlinkEnabled && state.blinkProgress < 0 && (t >= state.nextBlinkAt || ls.talkBlinkPulse)) {
-    state.blinkProgress = 0;
-  }
-  if (state.blinkProgress >= 0) {
-    state.blinkProgress += dt / 0.175;
-    if (state.blinkProgress >= 1.0) {
-      state.blinkProgress = -1;
-      state.currentBlink = 0;
-      eyeShineSpringY.impulse(0.14 * bounceScale);
-      state.nextBlinkAt = t + (Math.random() < 0.22 ? 0.24 : 2.6 + Math.random() * 2.4);
-    } else if (state.blinkProgress < 0.34) {
-      state.currentBlink = Math.pow(state.blinkProgress / 0.34, 0.78);
-    } else if (state.blinkProgress < 0.48) {
-      state.currentBlink = 1.0;
-    } else {
-      const u = (state.blinkProgress - 0.48) / 0.52;
-      state.currentBlink = Math.cos(u * Math.PI * 0.5);
-    }
-  }
-  const effectiveBlink = state.debugBlinkOverride !== null ? state.debugBlinkOverride : state.currentBlink;
+  const effectiveBlink = state.effectiveBlink;
 
   const shJigX = THREE.MathUtils.clamp(eyeShineSpringX.step(dt), -0.025, 0.025);
   const shJigY = THREE.MathUtils.clamp(eyeShineSpringY.step(dt), -0.025, 0.025);
   const pupilScale = exprState.pupil + Math.sin(t * 2.15) * 0.022 + headWarpUniforms.uBlush.value * 0.045;
-  const gx = THREE.MathUtils.clamp(state.eyeSmooth.x * 0.95 + turnYaw * 0.45 + ls.talkGazeX, -1, 1);
-  const gy = THREE.MathUtils.clamp(state.eyeSmooth.y * 0.85 + (state.activeMode === 'shy' ? -0.35 : 0.0) + ls.talkGazeY, -1, 1);
+  const gx = THREE.MathUtils.clamp(state.eyeSmooth.x * 0.95 + turnYaw * 0.45 + ls.talkGazeX + (ilActive ? idleLife.gazeX : 0), -1, 1);
+  const gy = THREE.MathUtils.clamp(state.eyeSmooth.y * 0.85 + (state.activeMode === 'shy' ? -0.35 : 0.0) + ls.talkGazeY + (ilActive ? idleLife.gazeY : 0), -1, 1);
 
-  const comicEyeMix = Math.min(1.0, exprState.squint + exprState.dizzy + exprState.sleepyEye);
+  const effSleepyEye = Math.max(exprState.sleepyEye, ilActive ? idleLife.sleepyEyeMix : 0);
+  const effHappyEye = Math.max(exprState.happy, ilActive ? idleLife.happyEyeMix : 0);
+  const ilSoftClose = ilActive ? idleLife.softEyeClose : 0;
+  const comicEyeMix = Math.min(1.0, exprState.squint + exprState.dizzy + effSleepyEye);
   const openBaseOpacity = Math.max(0.0, 1.0 - comicEyeMix);
   const hPulse = 1.0 + Math.sin(t * 6.8) * 0.08;
   const tearShiver = Math.sin(t * 14.0) * 0.003;
@@ -300,12 +317,13 @@ export function stepFaceAndBones({
   for (const [eye, openCh, sign] of [[eyeL, exprState.openL, 1], [eyeR, exprState.openR, -1]]) {
     const softLid = (allowTalkEyeSoft && openCh > 0.5) ? (1.0 - ls.talkEyeSoft) : 1.0;
     const talkWink = (sign === 1 && allowTalkWink && openCh > 0.5) ? ls.talkWinkL : 0.0;
-    const openVal = Math.max(0.0, openCh * state.manualEyeOpen * (1.0 - effectiveBlink) * softLid * (1.0 - talkWink));
+    const ilOpenFactor = Math.max(0.0, 1.0 - effHappyEye * (ilActive ? idleLife.happyEyeMix : 0)) * (1.0 - ilSoftClose);
+    const openVal = Math.max(0.0, openCh * state.manualEyeOpen * (1.0 - effectiveBlink) * softLid * (1.0 - talkWink) * ilOpenFactor);
     eye.eyeMat.uniforms.uGaze.value.set(gx, gy);
     eye.eyeMat.uniforms.uShineJiggle.value.set(shJigX, shJigY);
     eye.eyeMat.uniforms.uPupilScale.value = pupilScale;
     eye.eyeMat.uniforms.uOpenness.value = openVal;
-    eye.eyeMat.uniforms.uHappyMix.value = exprState.happy;
+    eye.eyeMat.uniforms.uHappyMix.value = effHappyEye;
     eye.eyeMat.uniforms.uStarMix.value = exprState.star;
     eye.eyeMat.uniforms.uOpacity.value = openBaseOpacity;
 
@@ -313,7 +331,7 @@ export function stepFaceAndBones({
     eye.dizzyMat.uniforms.uOpacity.value = exprState.dizzy;
     eye.dizzyMesh.rotation.z = t * 4.5 * sign;
 
-    eye.sleepyMat.uniforms.uOpacity.value = exprState.sleepyEye;
+    eye.sleepyMat.uniforms.uOpacity.value = effSleepyEye;
     eye.sleepyMesh.position.set(0.0, -0.006 - breath * 0.003, 0);
 
     eye.heartMat.uniforms.uOpacity.value = exprState.hearts * openBaseOpacity * Math.min(1.0, openVal * 2.0);

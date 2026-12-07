@@ -29,12 +29,14 @@ export const Z = {
   FRONT_BANGS:  16,  // Parallax lavender front bangs draping over brows & forehead
   AHOGE:        17,  // Bouncing crown ahoge
   FX:           18,  // Sweatdrop, pout puff, floating zZz, hearts, sparkles, music & anger vein
-  SPARKLES:     19,  // Interactive burst star particles
+  DUST_PUFFS:   19,  // Soft pastel landing, jump & sprint dust puffs under boots
+  SPARKLES:     20,  // Interactive burst star particles
   SPRINT_ARM_B:  3,
   SPRINT_LEG_B:  4,
   SPRINT_LEG_F:  5,
   SPRINT_BODY:   6,
-  SPRINT_ARM_F:  7,
+  SPRINT_FACE:   7,  // UV-locked side-profile blink, happy & excited expression overlays
+  SPRINT_ARM_F:  8,
   TURN_BACK:     6,
   TURN_FRONT:    7,
 };

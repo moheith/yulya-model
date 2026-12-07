@@ -20,7 +20,7 @@ function applyTurnEntryWalkPose({ pose, wPh, f, amp }) {
 }
 
 export function computeBasePose({
-  dt, t, breath, breathLag, state, springs, bodyPull, pgState, rvx, rvy, actions, onTurnUiSync,
+  dt, t, breath, breathLag, state, springs, bodyPull, pgState, rvx, rvy, actions, idleLife, onTurnUiSync, onHopLand,
 }) {
   const { bounceScale } = state;
   const { squishSpring, tailL1, tailR1 } = springs;
@@ -97,53 +97,72 @@ export function computeBasePose({
     tailL1.impulse((-rvx * 0.05 + rvy * 0.015) * bounceScale);
     tailR1.impulse((-rvx * 0.05 - rvy * 0.015) * bounceScale);
   } else if (pgState && (pgState.state === 'JUMP' || pgState.state === 'FALL')) {
+    // Flow-matched vertical jump & apex hang-time + directional side-jump prep (`preview_jump_landing.mp4`)
     pose.forceUngrounded = true;
-    const rising = pgState.vy > 0.15;
+    const vy = pgState.vy;
     const f = pgState.facing;
-    const movingHoriz = Math.abs(pgState.vx) > 0.35;
-    squishSpring.target = rising ? -0.14 * bounceScale : 0.05 * bounceScale;
+    const isSideJump = Math.abs(pgState.vx) > 0.55;
+    const rising = vy > 0.9;
+    const apex = vy >= -1.2 && vy <= 0.9;
 
-    pose.useWaveArmL = rising && pgState.vy > 2.4;
-    pose.useWaveArmR = rising && pgState.vy > 2.4;
-    if (pose.useWaveArmL) {
-      pose.armLBaseRot = -0.34; pose.armRBaseRot = 0.34; pose.waveHandLRot = 0.34; pose.waveHandRRot = -0.34;
-    } else {
-      pose.armLBaseRot = rising ? -0.52 : -0.28 + Math.sin(t * 8.5) * 0.10;
-      pose.armRBaseRot = rising ?  0.52 :  0.28 - Math.sin(t * 8.5) * 0.10;
-      pose.elbowLTarget = pose.elbowRTarget = 0.24;
-    }
+    squishSpring.target = (rising ? -0.15 : (apex ? -0.04 : 0.06)) * bounceScale;
 
-    if (rising) {
-      if (movingHoriz) {
-        if (f > 0) {
-          pose.legRRot =  0.28; pose.legRLift = 0.052; pose.kneeRTarget = 0.34; pose.ankleRTarget = 0.18; pose.legRScaleY = 0.90;
-          pose.legLRot = -0.22; pose.legLLift = 0.012; pose.kneeLTarget = 0.20; pose.ankleLTarget = 0.24; pose.legLScaleY = 0.98;
-        } else {
-          pose.legLRot = -0.28; pose.legLLift = 0.052; pose.kneeLTarget = 0.34; pose.ankleLTarget = 0.18; pose.legLScaleY = 0.90;
-          pose.legRRot =  0.22; pose.legRLift = 0.012; pose.kneeRTarget = 0.20; pose.ankleRTarget = 0.24; pose.legRScaleY = 0.98;
-        }
-      } else {
-        pose.legLRot = -0.24; pose.legRRot = 0.24;
-        pose.legLLift = pose.legRLift = 0.032;
-        pose.kneeLTarget = pose.kneeRTarget = 0.22;
+    if (!isSideJump) {
+      if (rising) {
+        // Joyful overhead cheer launch (matches Flow preview Row 1 Col 4 -> Row 2 Col 1)
+        pose.useCheerArmL = true;
+        pose.useCheerArmR = true;
+        pose.armLBaseRot = -0.05;
+        pose.armRBaseRot =  0.05;
+        pose.legLRot = -0.08;
+        pose.legRRot =  0.08;
+        pose.legLLift = pose.legRLift = 0.018;
+        pose.kneeLTarget = pose.kneeRTarget = 0.14;
+        pose.ankleLTarget = pose.ankleRTarget = 0.24;
+        pose.legLScaleY = pose.legRScaleY = 0.96;
+      } else if (apex) {
+        // Peak hang-time: cute tucked knees + open joyful arms + butterfly twin-tail flare!
+        pose.useWaveArmL = true;
+        pose.useWaveArmR = true;
+        pose.waveHandLPose = 'open';
+        pose.waveHandRPose = 'open';
+        pose.armLBaseRot = -0.34;
+        pose.armRBaseRot =  0.34;
+        pose.waveHandLRot =  0.30;
+        pose.waveHandRRot = -0.30;
+        pose.legLRot = -0.12;
+        pose.legRRot =  0.12;
+        pose.legLLift = pose.legRLift = 0.056;
+        pose.kneeLTarget = pose.kneeRTarget = 0.36;
         pose.ankleLTarget = pose.ankleRTarget = 0.22;
-        pose.legLScaleY = pose.legRScaleY = 0.93;
+        pose.legLScaleY = pose.legRScaleY = 0.87;
+        pose.danceTailFlare = 0.28;
+      } else {
+        // Falling touchdown reach: legs prepare cleanly for landing cushion
+        const fl = Math.sin(t * 9.5) * 0.04;
+        pose.armLBaseRot = -0.26 + fl;
+        pose.armRBaseRot =  0.26 - fl;
+        pose.elbowLTarget = pose.elbowRTarget = 0.20;
+        pose.legLRot = -0.14 + fl;
+        pose.legRRot =  0.14 - fl;
+        pose.legLLift = pose.legRLift = 0.012;
+        pose.kneeLTarget = pose.kneeRTarget = 0.14;
+        pose.ankleLTarget = pose.ankleRTarget = 0.16;
+        pose.danceTailFlare = 0.18;
       }
+      pose.modeTurnYaw = 0.0;
+      pose.modeBodyX = 0.0;
+      pose.modeTilt = Math.sin(t * 7.0) * 0.03;
     } else {
-      const fl = Math.sin(t * 9.5) * 0.045;
-      const trail = THREE.MathUtils.clamp(-pgState.vx * 0.07, -0.14, 0.14);
-      pose.legLRot = -0.11 + trail + fl;
-      pose.legRRot =  0.11 + trail - fl;
-      pose.legLLift = pose.legRLift = 0.014;
-      pose.kneeLTarget = pose.kneeRTarget = 0.12;
-      pose.ankleLTarget = pose.ankleRTarget = 0.16;
+      // Brief front-rig transition while pivoting to 90° directional side-jump rig
+      pose.armLBaseRot = rising ? -0.38 : -0.22;
+      pose.armRBaseRot = rising ?  0.38 :  0.22;
+      pose.modeTurnYaw = f * 0.28;
+      pose.modeTilt = -f * 0.05;
     }
 
-    pose.modeTurnYaw = movingHoriz ? f * 0.32 : 0.0;
-    pose.modeBodyX = movingHoriz ? f * 0.16 : 0.0;
-    pose.modeTilt = movingHoriz ? -f * 0.06 : 0.0;
-    tailL1.impulse((-pgState.vx * 0.020 + pgState.vy * 0.013) * bounceScale);
-    tailR1.impulse((-pgState.vx * 0.020 - pgState.vy * 0.013) * bounceScale);
+    tailL1.impulse((-pgState.vx * 0.020 + vy * 0.014) * bounceScale);
+    tailR1.impulse((-pgState.vx * 0.020 - vy * 0.014) * bounceScale);
   } else if (state.activeMode === 'turn') {
     const spd = TURN_CONFIG.SPIN_DEG_PER_SEC;
     if (state.debugTimeOverride !== null) {
@@ -249,23 +268,64 @@ export function computeBasePose({
     const wPh = state.debugTimeOverride !== null ? t * 5.4 : state.walkPhase;
     applyTurnEntryWalkPose({ pose, wPh, f, amp: Math.min(1.0, spdNorm) });
   } else if (state.activeMode === 'hop') {
-    const ph = (t * 2.6) % 1.0;
-    const air = Math.sin(ph * Math.PI);
-    pose.hopY = air * 0.22 * bounceScale;
-    squishSpring.target = ph < 0.16 ? 0.25 * bounceScale : -0.13 * bounceScale * air;
-    pose.useWaveArmL = pose.useWaveArmR = air > 0.25;
-    if (pose.useWaveArmL) {
-      pose.armLBaseRot = -0.35 - air * 0.28; pose.armRBaseRot = 0.35 + air * 0.28;
-      pose.waveHandLRot = 0.30 + air * 0.18; pose.waveHandRRot = -0.30 - air * 0.18;
-    } else {
-      pose.armLBaseRot = -0.22 - air * 0.65; pose.armRBaseRot = 0.22 + air * 0.65;
+    // Flow-matched showcase jump loop (`preview_jump_landing.mp4`):
+    //   0.00-0.20: crisp knee-bend anticipation crouch
+    //   0.20-0.84: overhead cheer launch -> apex knee-tuck + butterfly twin-tail flare -> landing reach
+    //   0.84-1.00: cushioned landing squash + subtle boot dust puff
+    const hopFreq = 1.15;
+    const prevPh = ((t - dt) * hopFreq) % 1.0;
+    const ph = ((t * hopFreq) % 1.0 + 1.0) % 1.0;
+    if (prevPh < 0.84 && ph >= 0.84 && onHopLand) {
+      onHopLand();
     }
-    pose.legLRot = -0.05 - air * 0.22; pose.legRRot = 0.05 + air * 0.22;
-    pose.legLLift = pose.legRLift = air * 0.032;
-    pose.kneeLTarget = pose.kneeRTarget = pose.ankleLTarget = pose.ankleRTarget = air * 0.22;
-    pose.legLScaleY = pose.legRScaleY = 1.0 - air * 0.06;
-    pose.modeTilt = Math.sin(t * 2.6 * Math.PI) * 0.08;
-    pose.modeBodyZ = Math.sin(t * 2.6 * Math.PI) * 0.35;
+    if (ph < 0.20) {
+      const u = ph / 0.20;
+      const crouch = Math.sin(u * Math.PI);
+      pose.sitDropY = -0.052 * crouch * bounceScale;
+      squishSpring.target = 0.26 * crouch * bounceScale;
+      pose.kneeLTarget = pose.kneeRTarget = 0.34 * crouch;
+      pose.legLScaleY = pose.legRScaleY = 1.0 - 0.08 * crouch;
+      pose.armLBaseRot = -0.14 - crouch * 0.24;
+      pose.armRBaseRot =  0.14 + crouch * 0.24;
+      pose.danceTailFlare = 0.10 * crouch;
+    } else if (ph < 0.84) {
+      pose.forceUngrounded = true;
+      const u = (ph - 0.20) / 0.64;
+      const air = Math.sin(u * Math.PI);
+      pose.hopY = Math.pow(air, 0.82) * 0.24 * bounceScale;
+      squishSpring.target = (u < 0.35 ? -0.15 : (u < 0.72 ? -0.05 : 0.04)) * air * bounceScale;
+      if (u < 0.44) {
+        pose.useCheerArmL = pose.useCheerArmR = true;
+        pose.armLBaseRot = -0.05 - air * 0.08;
+        pose.armRBaseRot =  0.05 + air * 0.08;
+      } else {
+        pose.useWaveArmL = pose.useWaveArmR = true;
+        pose.waveHandLPose = pose.waveHandRPose = 'open';
+        pose.armLBaseRot = -0.32 - air * 0.14;
+        pose.armRBaseRot =  0.32 + air * 0.14;
+        pose.waveHandLRot =  0.28 + air * 0.14;
+        pose.waveHandRRot = -0.28 - air * 0.14;
+      }
+      pose.legLRot = -0.10 - air * 0.12;
+      pose.legRRot =  0.10 + air * 0.12;
+      pose.legLLift = pose.legRLift = 0.052 * air;
+      pose.kneeLTarget = pose.kneeRTarget = 0.34 * air;
+      pose.ankleLTarget = pose.ankleRTarget = 0.22 * air;
+      pose.legLScaleY = pose.legRScaleY = 1.0 - 0.12 * air;
+      pose.danceTailFlare = 0.28 * air;
+      pose.modeTilt = Math.sin(u * Math.PI * 2.0) * 0.055;
+      pose.modeBodyZ = Math.sin(u * Math.PI * 2.0) * 0.20;
+    } else {
+      const u = (ph - 0.84) / 0.16;
+      const cush = Math.sin(u * Math.PI);
+      pose.sitDropY = -0.044 * cush * bounceScale;
+      squishSpring.target = 0.24 * cush * bounceScale;
+      pose.kneeLTarget = pose.kneeRTarget = 0.30 * cush;
+      pose.legLScaleY = pose.legRScaleY = 1.0 - 0.07 * cush;
+      pose.armLBaseRot = -0.10;
+      pose.armRBaseRot =  0.10;
+      pose.danceTailFlare = 0.16 * cush;
+    }
   } else if (state.activeMode === 'wave') {
     const wPhase = t * 6.8;
     pose.useWaveArmR = true;
@@ -449,6 +509,37 @@ export function computeBasePose({
   } else {
     squishSpring.target = Math.sin(t * 2.4) * 0.036 * bounceScale;
     pose.modeTilt = Math.sin(t * 1.2) * 0.025;
+    if (idleLife && idleLife.active !== 'none') {
+      squishSpring.target += idleLife.squishTarget;
+      pose.modeTilt += idleLife.headTilt;
+      pose.modeBodyX += idleLife.bodyX;
+      pose.modeBodyZ += idleLife.bodyZ;
+      pose.danceTailFlare += idleLife.tailFlare;
+      if (idleLife.useCheerArms) {
+        pose.useCheerArmL = true;
+        pose.useCheerArmR = true;
+        pose.armLBaseRot = idleLife.armLRot;
+        pose.armRBaseRot = idleLife.armRRot;
+      } else {
+        pose.armLBaseRot += idleLife.armLRot;
+        pose.armRBaseRot += idleLife.armRRot;
+      }
+    }
+  }
+
+  // Cushioned landing knee-bend absorption on Playground touchdown
+  if (state.landTimer > 0) {
+    state.landTimer = Math.max(0, state.landTimer - dt);
+    if (!pose.forceUngrounded && (!pgState || pgState.grounded)) {
+      const landEnv = Math.sin((state.landTimer / 0.26) * Math.PI);
+      const imp = THREE.MathUtils.clamp(state.landImpact, 0.35, 1.35);
+      pose.sitDropY -= 0.044 * landEnv * imp * bounceScale;
+      pose.kneeLTarget += 0.32 * landEnv * imp;
+      pose.kneeRTarget += 0.32 * landEnv * imp;
+      pose.legLScaleY = Math.min(pose.legLScaleY, 1.0 - 0.075 * landEnv * imp);
+      pose.legRScaleY = Math.min(pose.legRScaleY, 1.0 - 0.075 * landEnv * imp);
+      squishSpring.target += 0.20 * landEnv * imp * bounceScale;
+    }
   }
 
   return pose;
@@ -457,10 +548,11 @@ export function computeBasePose({
 export function smoothPoseAndPlaceRoot({ dt, state, rig, shadowMesh, pgState, rx, ry, pose }) {
   const { poseSmooth, debugTimeOverride, chibiScale } = state;
 
-  // True directional 90° Side-Profile Walk & Sprint turn (faces exact travel direction — zero crab walking!)
+  // True directional 90° Side-Profile Walk, Sprint & Side-Jump turn (faces exact travel direction — zero crab walking!)
   const isPgWalk = !!(pgState && pgState.grounded && pgState.state === 'WALK');
+  const isPgSideJump = !!(pgState && (pgState.state === 'JUMP' || pgState.state === 'FALL') && Math.abs(pgState.vx) > 0.55);
   const isShowcaseWalk = state.activeMode === 'walk' && !(pgState && pgState.state !== 'IDLE' && pgState.state !== 'WALK');
-  const wantWalkTurn = isPgWalk
+  const wantWalkTurn = (isPgWalk || isPgSideJump)
     ? (pgState.facing >= 0 ? 90.0 : -90.0)
     : (isShowcaseWalk ? 90.0 : 0.0);
   const turnRate = wantWalkTurn !== 0 ? 17.5 : 13.5;

@@ -20,7 +20,8 @@ import { createRigState } from './animation/state.js';
 import { YulyaLipSync } from './animation/lipsync.js';
 import { computeBasePose, smoothPoseAndPlaceRoot } from './animation/poseController.js';
 import { applyGesturesAndPulls, triggerHeadpatAction, triggerAngryTeaseAction } from './animation/gestureController.js';
-import { stepFaceAndBones } from './animation/faceController.js';
+import { stepBlink, stepFaceAndBones } from './animation/faceController.js';
+import { stepIdleLife, triggerIdleBehavior } from './animation/idleLife.js';
 import { YulyaBodyPull } from './interaction/bodyPull.js';
 import { YulyaPlayground } from './interaction/playground.js';
 import { bindPointerControls } from './interaction/pointerController.js';
@@ -180,6 +181,8 @@ const actions = {
     state.gestureReact.kind = 'none';
     state.gestureReact.angerVein = false;
     lipSync.stopTalk();
+    triggerIdleBehavior(state, 'none');
+    state.landTimer = 0;
     actions.setMouthViseme('auto');
     actions.setHandForm('auto');
     actions.setMode('idle');
@@ -200,17 +203,23 @@ const playground = new YulyaPlayground({
       springs.ahogeSpring.impulse(4.2 * state.bounceScale);
       springs.tailL1.impulse(-0.24 * state.bounceScale);
       springs.tailR1.impulse(0.24 * state.bounceScale);
+      rig.burstDustPuffs(playground.x, playground.footY, 0.72);
       if (vel > 5.0) {
         actions.setExpression('starry', 1.2);
         rig.burstSparkles(playground.x, playground.footY + 0.12);
+      } else if (state.targetExpr === 'relaxed') {
+        actions.setExpression('happy', 0.85);
       }
     },
     onLand: (impact, lx, ly) => {
+      state.landTimer = 0.26;
+      state.landImpact = impact;
       springs.squishSpring.impulse(Math.min(2.4, 1.0 + impact * 1.35) * state.bounceScale);
       springs.headSquishSpring.impulse(Math.min(1.6, 0.55 + impact * 0.85) * state.bounceScale);
       springs.ahogeSpring.impulse(3.5 * impact * state.bounceScale);
       springs.tailL1.impulse(-0.26 * impact * state.bounceScale);
       springs.tailR1.impulse(0.26 * impact * state.bounceScale);
+      rig.burstDustPuffs(lx, ly, Math.max(0.65, impact));
       if (impact > 0.65) rig.burstSparkles(lx, ly + 0.06);
     },
     onBounce: (bx, by) => {
@@ -220,6 +229,7 @@ const playground = new YulyaPlayground({
       springs.eyeShineSpringY.impulse(-0.24 * state.bounceScale);
       actions.setExpression('starry', 1.4);
       state.blushTarget = 0.65;
+      rig.burstDustPuffs(bx, by, 1.25);
       rig.burstSparkles(bx, by + 0.10);
     },
     onHeadBump: (bx, by) => {
@@ -370,15 +380,23 @@ function animate() {
     }
   }
 
-  // Organic breathing + pose state machine + gestures/pulls + root placement
+  // Organic breathing + idle life director + pose state machine + gestures/pulls + root placement
   const breath = Math.sin(t * 2.15) * 0.72 + Math.sin(t * 4.30 + 0.5) * 0.28;
   const breathLag = Math.sin(t * 2.15 - 0.55);
 
+  const ls = lipSync.step(dt, state.debugTimeOverride !== null);
+  const idleLife = stepIdleLife({ dt, t, state, springs, bodyPull, pgState, lipSync });
+
   const pose = computeBasePose({
-    dt, t, breath, breathLag, state, springs, bodyPull, pgState, rvx, rvy, actions,
+    dt, t, breath, breathLag, state, springs, bodyPull, pgState, rvx, rvy, actions, idleLife,
     onTurnUiSync: (deg) => {
       dom.turnSlider.value = String(deg);
       dom.turnValEl.textContent = `${deg}°`;
+    },
+    onHopLand: () => {
+      const fx = pgState ? pgState.x : rx;
+      const fy = pgState ? pgState.footY : -0.84;
+      rig.burstDustPuffs(fx, fy, 0.85);
     },
   });
   applyGesturesAndPulls({ dt, t, state, springs, bodyPull, pgState, pose });
@@ -387,9 +405,11 @@ function animate() {
   const sq = springs.squishSpring.step(dt);
   const hSq = springs.headSquishSpring.step(dt);
 
+  stepBlink({ dt, t, state, springs, talkBlinkPulse: ls.talkBlinkPulse });
   const turnInfo = stepTurnaround({ dt, t, breath, rig, state, springs, bodyPull, pgState, pose });
-  stepFaceAndBones({ dt, t, breath, breathLag, sq, hSq, rig, shaders, state, springs, bodyPull, lipSync, pose, turnInfo, actions });
+  stepFaceAndBones({ dt, t, breath, breathLag, sq, hSq, rig, shaders, state, springs, bodyPull, ls, idleLife, pose, turnInfo, actions });
   rig.stepSparkles(dt);
+  rig.stepDustPuffs(dt);
 
   renderer.render(scene, camera);
 

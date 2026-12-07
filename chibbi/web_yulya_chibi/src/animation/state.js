@@ -79,6 +79,12 @@ export function createRigState() {
     nextBlinkAt: 2.6,
     blinkProgress: -1,
     currentBlink: 0,
+    effectiveBlink: 0,
+    sideFaceState: 'neutral',
+    sideFaceSmooth: { blink: 0, happy: 0, excited: 0 },
+    landTimer: 0,
+    landImpact: 0,
+    jumpTakeoffTimer: 0,
     sprintTurnSmooth: 0,
     smoothTurnDeg: 0,
     prevSmoothTurnDeg: 0,
@@ -89,6 +95,14 @@ export function createRigState() {
     turnSpinDeg: 0,
     danceUserExprLock: false,
     sitUserExprLock: false,
+    idleLife: {
+      active: 'none',
+      phase: 0,
+      duration: 0,
+      nextAt: 6.2,
+      lastKind: '',
+      doubleBlinkQueued: false,
+    },
 
     // Reactive FX & tease escalation
     fxMusicOpacity: 0,
