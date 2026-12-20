@@ -1,6 +1,6 @@
 # Chibi Yulya (Unit 7) — Live2D Full-Body Interactive Rig
 
-Interactive 60 FPS Three.js / WebGL2 Live2D-style full-body chibi showcase featuring 14 anime expressions, 8 expressive hand forms, 6 vowel visemes (`A / I / U / E / O / M`) with talking head & eye choreography, a 48-angle (`7.5°`) zero-ghosting 360° turntable, directional 90° side-profile walk/sprint/side-jump with blinking & expression overlays, organic idle life behaviors, 28 ElevenLabs v4 anime voice-reaction clips + 9 Web Audio foley SFX, elastic 360° body pulls, and a 2D physics playground.
+Interactive 60 FPS Three.js / WebGL2 Live2D-style full-body chibi showcase featuring 14 anime expressions, 8 expressive hand forms, 6 vowel visemes (`A / I / U / E / O / M`) with talking head & eye choreography, a 48-angle (`7.5°`) zero-ghosting 360° turntable, directional 90° side-profile walk/sprint/side-jump with blinking & expression overlays, organic idle life behaviors, 33 studio-mastered ElevenLabs v4 anime voice-reaction clips (26 groups) + 9 layered Web Audio foley SFX, elastic 360° body pulls, and a 2D physics playground.
 
 ## Quick Start
 
@@ -35,7 +35,7 @@ src/
 │   ├── gestureController.js      # Hand-form choreography, tease/anger retaliation, headpat combos & limb pulls
 │   └── faceController.js         # Unified blink, expression blending, gaze, mouth, comic FX & hair/tail kinematics
 ├── audio/
-│   └── soundEngine.js            # Priority monophonic Web Audio voice bus (28 clips) + 9 synthesized foley SFX
+│   └── soundEngine.js            # Priority monophonic Web Audio voice bus (33 clips / 26 groups) + 9 layered foley SFX
 ├── interaction/
 │   ├── bodyPull.js               # Anatomy-locked 360° hitboxes & elastic rubber-band pull physics
 │   ├── playground.js             # Draggable/editable platforms, swept AABB collision, fling physics & auto-explore AI

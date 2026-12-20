@@ -95,6 +95,8 @@ const actions = {
         playground.vx = 0;
       }
       actions.setExpression('relaxed', 0); state.blushTarget = 0.20; springs.squishSpring.impulse(0.28); springs.ahogeSpring.impulse(2.0);
+      sound.playSfx('whoosh', 0.72);
+      sound.playVoice('dizzy_spin');
     } else if (mode === 'hop') {
       actions.setExpression('happy', 0); state.blushTarget = 0.68; rig.burstSparkles(rig.chibiRoot.position.x, rig.chibiRoot.position.y + 0.65);
       sound.playSfx('sparkle', 0.9);
@@ -126,36 +128,38 @@ const actions = {
   },
 
   setHandForm(form) {
-    state.handFormOverride = form;
+    const valid = ['auto', 'open', 'fist', 'peace', 'point', 'flipoff', 'catpaw', 'thumbsup', 'shy'];
+    const safeForm = valid.includes(form) ? form : 'auto';
+    state.handFormOverride = safeForm;
     state.gestureReact.timer = 0;
     state.gestureReact.kind = 'none';
     state.gestureReact.angerVein = false;
-    document.querySelectorAll('[data-hand]').forEach((b) => b.classList.toggle('active', b.dataset.hand === form));
-    if (form === 'flipoff') {
+    document.querySelectorAll('[data-hand]').forEach((b) => b.classList.toggle('active', b.dataset.hand === safeForm));
+    if (safeForm === 'flipoff') {
       actions.setExpression('pouty', 0);
       state.blushTarget = 0.78;
       playground.showEmote('Fuck you! Baka!! 💢', 1.8);
       sound.playVoice('flipoff', { force: true });
       springs.squishSpring.impulse(0.8 * state.bounceScale);
       springs.ahogeSpring.impulse(5.5 * state.bounceScale);
-    } else if (form === 'catpaw') {
+    } else if (safeForm === 'catpaw') {
       actions.setExpression('smug', 0);
       playground.showEmote('Nyaa~ :3', 1.3);
       sound.playVoice('smug_nya', { force: true });
-    } else if (form === 'shy') {
+    } else if (safeForm === 'shy') {
       actions.setExpression('shy', 0);
       playground.showEmote('U-um... 👉👈', 1.3);
       sound.playVoice('shy_fidget', { force: true });
-    } else if (form === 'thumbsup') {
+    } else if (safeForm === 'thumbsup') {
       actions.setExpression('happy', 0);
       playground.showEmote('Nice!! 👍', 1.3);
       sound.playSfx('sparkle', 0.8);
       sound.playVoice('headpat');
-    } else if (form === 'point') {
+    } else if (safeForm === 'point') {
       actions.setExpression('pouty', 0);
       playground.showEmote('Hmph! Hands off! ☝', 1.3);
       sound.playVoice('tease_warn', { force: true });
-    } else if (form === 'peace') {
+    } else if (safeForm === 'peace') {
       actions.setExpression('wink_l', 0);
       playground.showEmote('Peace~ ✌', 1.3);
       sound.playSfx('sparkle', 0.8);

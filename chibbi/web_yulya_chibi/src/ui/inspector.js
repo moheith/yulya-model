@@ -47,6 +47,7 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
   const EXPR_VOICE = {
     happy:     'headpat',
     hearts:    'headpat_love',
+    starry:    'starry_awe',
     smug:      'smug_nya',
     shy:       'shy_fidget',
     teary:     'teary_whimper',
@@ -54,7 +55,7 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
     sleepy:    'yawn_sleepy',
     surprised: 'pickup',
     panic:     'arm_pull',
-    dizzy:     'tail_pull',
+    dizzy:     'dizzy_spin',
   };
 
   document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => actions.setMode(b.dataset.mode); });
@@ -106,6 +107,8 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
       state.blushTarget = 0.75;
       tailL1.impulse(-0.35 * state.bounceScale);
       tailR1.impulse(0.35 * state.bounceScale);
+      sound?.playSfx('pop', 0.9);
+      sound?.playVoice('pickup');
     } else {
       posXSpring.target = 0.0;
       posYSpring.target = 0.0;
@@ -113,6 +116,7 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
       headSquishSpring.impulse(1.4 * state.bounceScale);
       actions.setExpression('happy', 1.2);
       rig.burstSparkles(rig.chibiRoot.position.x, -0.72);
+      sound?.playSfx('land', 0.7);
     }
   };
 
@@ -124,6 +128,8 @@ export function bindInspectorUI({ dom, state, springs, rig, camState, playground
     eyeShineSpringY.impulse(-0.22 * state.bounceScale);
     actions.setExpression('starry', 1.8);
     rig.burstSparkles(rig.chibiRoot.position.x, rig.chibiRoot.position.y + 0.45 * state.chibiScale);
+    sound?.playSfx('sparkle', 0.95);
+    sound?.playVoice('starry_awe');
   };
 
   togMouse.onclick = () => {
