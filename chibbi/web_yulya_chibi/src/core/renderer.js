@@ -3,7 +3,7 @@
  * and soft studio contact shadow setup.
  */
 import * as THREE from 'three';
-import { CAMERA_PRESETS, Z } from '../config/constants.js';
+import { CAMERA_FOV, CAMERA_PRESETS, Z } from '../config/constants.js';
 
 export function createStageRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({
@@ -27,7 +27,7 @@ export function createStageRenderer(canvas) {
   })();
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(26, window.innerWidth / window.innerHeight, 0.1, 30);
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV, window.innerWidth / window.innerHeight, 0.1, 30);
   const camState = {
     ...CAMERA_PRESETS.playground,
     tx: CAMERA_PRESETS.playground.x,
@@ -63,6 +63,7 @@ export function createStageRenderer(canvas) {
   scene.add(shadowMesh);
 
   function resize() {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);

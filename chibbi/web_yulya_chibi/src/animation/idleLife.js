@@ -11,6 +11,7 @@
  * whenever the user moves/drags, talks, switches modes, or moves in Playground.
  */
 import * as THREE from 'three';
+import { smoothstep01 } from '../core/math.js';
 
 const BEHAVIOR_DURATIONS = {
   doubleBlink: 0.44,
@@ -20,11 +21,6 @@ const BEHAVIOR_DURATIONS = {
 };
 
 const AUTO_POOL = ['lookAround', 'doubleBlink', 'stretch', 'lookAround', 'yawn'];
-
-function smoothstep(edge0, edge1, x) {
-  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
-}
 
 export function triggerIdleBehavior(state, kind) {
   const il = state.idleLife;
@@ -68,7 +64,6 @@ export function stepIdleLife({
     softEyeClose: 0,
     blushBoost: 0,
     mouthOverride: null, // 'happy' | 'surprised' | 'sleepy' | null
-    forceBlink: false,
   };
 
   const canRun = state.activeMode === 'idle'
@@ -140,11 +135,11 @@ export function stepIdleLife({
     result.headTilt = Math.sin((p / d) * Math.PI) * 0.045;
   } else if (il.active === 'lookAround') {
     // Eye-led curious glance left (0.0-1.05s) -> right (1.05-2.25s) -> warm return (2.25-3.20s)
-    const leftEye = smoothstep(0.0, 0.22, p) * (1.0 - smoothstep(0.95, 1.18, p));
-    const rightEye = smoothstep(1.05, 1.32, p) * (1.0 - smoothstep(2.18, 2.48, p));
+    const leftEye = smoothstep01(0.0, 0.22, p) * (1.0 - smoothstep01(0.95, 1.18, p));
+    const rightEye = smoothstep01(1.05, 1.32, p) * (1.0 - smoothstep01(2.18, 2.48, p));
     // Head follows eyes with a natural ~130ms lag
-    const leftHead = smoothstep(0.13, 0.42, p) * (1.0 - smoothstep(1.02, 1.30, p));
-    const rightHead = smoothstep(1.18, 1.50, p) * (1.0 - smoothstep(2.26, 2.62, p));
+    const leftHead = smoothstep01(0.13, 0.42, p) * (1.0 - smoothstep01(1.02, 1.30, p));
+    const rightHead = smoothstep01(1.18, 1.50, p) * (1.0 - smoothstep01(2.26, 2.62, p));
 
     result.gazeX = -leftEye * 0.78 + rightEye * 0.80;
     result.gazeY = leftEye * 0.20 + rightEye * 0.14;
@@ -165,9 +160,9 @@ export function stepIdleLife({
     //   0.00-0.62s: arms lift smoothly overhead into cozy stretch
     //   0.62-2.25s: joyful peak stretch with happy ^^ eyes, open smile, warm blush & deep inhale
     //   2.25-3.80s: arms lower back down, soft contented closed-eye sigh & relaxed shoulder drop
-    const upEnv = smoothstep(0.0, 0.58, p) * (1.0 - smoothstep(2.22, 2.82, p));
-    const peakEnv = smoothstep(0.42, 0.78, p) * (1.0 - smoothstep(2.05, 2.45, p));
-    const sighEnv = smoothstep(2.38, 2.75, p) * (1.0 - smoothstep(3.32, 3.76, p));
+    const upEnv = smoothstep01(0.0, 0.58, p) * (1.0 - smoothstep01(2.22, 2.82, p));
+    const peakEnv = smoothstep01(0.42, 0.78, p) * (1.0 - smoothstep01(2.05, 2.45, p));
+    const sighEnv = smoothstep01(2.38, 2.75, p) * (1.0 - smoothstep01(3.32, 3.76, p));
 
     if (upEnv > 0.28) {
       result.useCheerArms = true;
@@ -176,7 +171,7 @@ export function stepIdleLife({
       result.armRRot =  0.05 + upEnv * 0.08 - shimmer;
     } else {
       // Smoothly lift resting sleeves outward before & after overhead cheer arms
-      const liftPhase = smoothstep(0.0, 0.35, p) * (1.0 - smoothstep(2.55, 3.15, p));
+      const liftPhase = smoothstep01(0.0, 0.35, p) * (1.0 - smoothstep01(2.55, 3.15, p));
       result.armLRot = -liftPhase * 0.52;
       result.armRRot =  liftPhase * 0.52;
     }
@@ -191,8 +186,8 @@ export function stepIdleLife({
     result.mouthOverride = peakEnv > 0.38 ? 'happy' : null;
   } else if (il.active === 'yawn') {
     // Gentle cozy anime yawn (0.0-1.85s) -> sleepy blink & warm settle (1.85-2.95s)
-    const yawnEnv = smoothstep(0.10, 0.65, p) * (1.0 - smoothstep(1.48, 2.05, p));
-    const wakeEnv = smoothstep(1.90, 2.25, p) * (1.0 - smoothstep(2.55, 2.90, p));
+    const yawnEnv = smoothstep01(0.10, 0.65, p) * (1.0 - smoothstep01(1.48, 2.05, p));
+    const wakeEnv = smoothstep01(1.90, 2.25, p) * (1.0 - smoothstep01(2.55, 2.90, p));
     result.sleepyEyeMix = Math.min(1.0, yawnEnv * 1.15);
     result.softEyeClose = yawnEnv * 0.45 + wakeEnv * 0.35;
     result.headPitch = 0.18 * yawnEnv - 0.06 * wakeEnv;

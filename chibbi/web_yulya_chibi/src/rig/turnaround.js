@@ -1,10 +1,10 @@
 /**
  * Seamless 48-angle (7.5°) zero-ghosting 360° turntable + 90° articulated
- * side-sprint + Live2D front rig handoff controller.
+ * side-profile walk/sprint/side-jump + Live2D front rig handoff controller.
  */
 import * as THREE from 'three';
 import { TURN_CONFIG } from '../config/constants.js';
-import { wrapDeg } from '../core/math.js';
+import { classifyMotion, wrapDeg } from '../core/math.js';
 
 export function stepTurnaround({
   dt, t, breath, rig, state, springs, bodyPull, pgState, pose, sound,
@@ -43,9 +43,7 @@ export function stepTurnaround({
 
   // During active 360° Spin, keep the 48-angle atlas seamless across 0°/360°; otherwise show full Live2D Front Rig near 0°
   const showFront = state.activeMode !== 'turn' && absDeg < 11.0;
-  const isPgWalk = !!(pgState && pgState.grounded && pgState.state === 'WALK');
-  const isPgSideJump = !!(pgState && (pgState.state === 'JUMP' || pgState.state === 'FALL') && Math.abs(pgState.vx) > 0.55);
-  const isShowcaseWalk = state.activeMode === 'walk' && !(pgState && pgState.state !== 'IDLE' && pgState.state !== 'WALK');
+  const { isPgWalk, isPgSideJump, isShowcaseWalk } = classifyMotion(state, pgState);
   const isSideActive = isPgWalk || isPgSideJump || isShowcaseWalk;
   const showSideWalk = !showFront
     && state.activeMode !== 'turn'

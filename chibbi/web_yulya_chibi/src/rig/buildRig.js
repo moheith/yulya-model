@@ -1,6 +1,6 @@
 /**
  * Hierarchical 15-Layer Live2D Bone Rig + 48-Angle 360° Turntable Atlas
- * + 90° Articulated Side-Sprint Rig + Sparkle Particle Pool for Chibi Yulya.
+ * + 90° Articulated Side-Profile Walk / Sprint / Side-Jump Rig + Particle Pools for Chibi Yulya.
  */
 import * as THREE from 'three';
 import { PX, Z, FEAT, TURN_CONFIG } from '../config/constants.js';
@@ -74,8 +74,8 @@ export function buildYulyaRig(scene, shaders) {
   legLBone.position.set(LEG_L_BASE.x, LEG_L_BASE.y, 0);
   const meshLegL = new THREE.Mesh(makePivotedGeo(legW, legH, 0.52, 0.14, 16, 28), matLegL);
   meshLegL.renderOrder = Z.LEG_FRONT;
-  const walkLegL = buildLegAttachments('l');
-  legLBone.add(meshLegL, walkLegL.sitMesh, walkLegL.danceKickMesh);
+  const legAttachL = buildLegAttachments('l');
+  legLBone.add(meshLegL, legAttachL.sitMesh, legAttachL.danceKickMesh);
   hipsBone.add(legLBone);
 
   const matLegR = makeLegWarpMat('/rig_parts/part_leg_r.png', 1, legH);
@@ -83,8 +83,8 @@ export function buildYulyaRig(scene, shaders) {
   legRBone.position.set(LEG_R_BASE.x, LEG_R_BASE.y, 0);
   const meshLegR = new THREE.Mesh(makePivotedGeo(legW, legH, 0.48, 0.14, 16, 28), matLegR);
   meshLegR.renderOrder = Z.LEG_FRONT;
-  const walkLegR = buildLegAttachments('r');
-  legRBone.add(meshLegR, walkLegR.sitMesh, walkLegR.danceKickMesh);
+  const legAttachR = buildLegAttachments('r');
+  legRBone.add(meshLegR, legAttachR.sitMesh, legAttachR.danceKickMesh);
   hipsBone.add(legRBone);
 
   // -------------------------------------------------------------------------
@@ -124,6 +124,16 @@ export function buildYulyaRig(scene, shaders) {
   const shyArmW = 104 * PX, shyArmH = shyArmW / 1.1963;
   const sitArmH = 136 * PX, sitArmWL = sitArmH * 0.7065, sitArmWR = sitArmH * 0.6859;
 
+  const HAND_SPECS = [
+    { key: 'open',     file: 'wave',     w: waveHandW,     h: waveHandH,     pivUR: 0.50, pivUL: 0.50, pivV: 0.84, rotZ: 0 },
+    { key: 'fist',     file: 'fist',     w: fistHandW,     h: fistHandH,     pivUR: 0.50, pivUL: 0.50, pivV: 0.88, rotZ: 0 },
+    { key: 'peace',    file: 'peace',    w: peaceHandW,    h: peaceHandH,    pivUR: 0.46, pivUL: 0.54, pivV: 0.88, rotZ: 0 },
+    { key: 'point',    file: 'point',    w: pointHandW,    h: pointHandH,    pivUR: 0.42, pivUL: 0.58, pivV: 0.88, rotZ: 0 },
+    { key: 'catpaw',   file: 'catpaw',   w: catpawHandW,   h: catpawHandH,   pivUR: 0.32, pivUL: 0.68, pivV: 0.86, rotZ: 0 },
+    { key: 'flipoff',  file: 'flipoff',  w: flipoffHandW,  h: flipoffHandH,  pivUR: 0.46, pivUL: 0.54, pivV: 0.88, rotZ: 0 },
+    { key: 'thumbsup', file: 'thumbsup', w: thumbsupHandW, h: thumbsupHandH, pivUR: 0.42, pivUL: 0.58, pivV: 0.85, rotZ: 0.24 },
+  ];
+
   function buildWaveArmAttachment(sideSign) {
     const s = sideSign > 0 ? 'r' : 'l';
     const pivU = sideSign > 0 ? 0.20 : 0.80;
@@ -140,41 +150,25 @@ export function buildYulyaRig(scene, shaders) {
     const handBone = new THREE.Group();
     handBone.position.set((sockU - pivU) * waveSlvW, (pivV - sockV) * waveSlvH, 0);
 
-    const handMesh = new THREE.Mesh(makePivotedGeo(waveHandW, waveHandH, 0.50, 0.84), makeSpriteMat(`/rig_parts/part_hand_${s}_wave.png`));
-    handMesh.renderOrder = Z.WAVE_HAND;
-    const fistMesh = new THREE.Mesh(makePivotedGeo(fistHandW, fistHandH, 0.50, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_fist.png`));
-    fistMesh.renderOrder = Z.WAVE_HAND;
-    fistMesh.visible = false;
-    const peaceMesh = new THREE.Mesh(makePivotedGeo(peaceHandW, peaceHandH, sideSign > 0 ? 0.46 : 0.54, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_peace.png`));
-    peaceMesh.renderOrder = Z.WAVE_HAND;
-    peaceMesh.visible = false;
-    const pointMesh = new THREE.Mesh(makePivotedGeo(pointHandW, pointHandH, sideSign > 0 ? 0.42 : 0.58, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_point.png`));
-    pointMesh.renderOrder = Z.WAVE_HAND;
-    pointMesh.visible = false;
-    const catpawMesh = new THREE.Mesh(makePivotedGeo(catpawHandW, catpawHandH, sideSign > 0 ? 0.32 : 0.68, 0.86), makeSpriteMat(`/rig_parts/part_hand_${s}_catpaw.png`));
-    catpawMesh.renderOrder = Z.WAVE_HAND;
-    catpawMesh.visible = false;
-    const flipoffMesh = new THREE.Mesh(makePivotedGeo(flipoffHandW, flipoffHandH, sideSign > 0 ? 0.46 : 0.54, 0.88), makeSpriteMat(`/rig_parts/part_hand_${s}_flipoff.png`));
-    flipoffMesh.renderOrder = Z.WAVE_HAND;
-    flipoffMesh.visible = false;
-    const thumbsupMesh = new THREE.Mesh(makePivotedGeo(thumbsupHandW, thumbsupHandH, sideSign > 0 ? 0.42 : 0.58, 0.85), makeSpriteMat(`/rig_parts/part_hand_${s}_thumbsup.png`));
-    thumbsupMesh.rotation.z = sideSign > 0 ? -0.24 : 0.24;
-    thumbsupMesh.renderOrder = Z.WAVE_HAND;
-    thumbsupMesh.visible = false;
-    handBone.add(handMesh, fistMesh, peaceMesh, pointMesh, catpawMesh, flipoffMesh, thumbsupMesh);
+    const handMeshes = {};
+    for (const spec of HAND_SPECS) {
+      const m = new THREE.Mesh(
+        makePivotedGeo(spec.w, spec.h, sideSign > 0 ? spec.pivUR : spec.pivUL, spec.pivV),
+        makeSpriteMat(`/rig_parts/part_hand_${s}_${spec.file}.png`),
+      );
+      if (spec.rotZ) m.rotation.z = sideSign > 0 ? -spec.rotZ : spec.rotZ;
+      m.renderOrder = Z.WAVE_HAND;
+      m.visible = spec.key === 'open';
+      handBone.add(m);
+      handMeshes[spec.key] = m;
+    }
 
     const cuffMesh = new THREE.Mesh(makePivotedGeo(waveSlvW, waveSlvH, pivU, pivV), makeSpriteMat(`/rig_parts/part_arm_${s}_wave_cuff.png`));
     cuffMesh.renderOrder = Z.WAVE_CUFF;
 
     grp.add(slvMesh, handBone, cuffMesh);
     const setHandPose = (pose) => {
-      handMesh.visible     = pose === 'open';
-      fistMesh.visible     = pose === 'fist';
-      peaceMesh.visible    = pose === 'peace';
-      pointMesh.visible    = pose === 'point';
-      catpawMesh.visible   = pose === 'catpaw';
-      flipoffMesh.visible  = pose === 'flipoff';
-      thumbsupMesh.visible = pose === 'thumbsup';
+      for (const spec of HAND_SPECS) handMeshes[spec.key].visible = pose === spec.key;
     };
     return { grp, handBone, setHandPose };
   }
@@ -677,13 +671,13 @@ export function buildYulyaRig(scene, shaders) {
   return {
     chibiRoot, groundPivot, hipsBone, HIPS_BASE_Y,
     LEG_L_BASE, LEG_R_BASE, ARM_L_BASE, ARM_R_BASE, HEAD_BASE_Y,
-    legLBone, legRBone, meshLegL, meshLegR, matLegL, matLegR, walkLegL, walkLegR,
-    torsoBone, meshTorso, meshNeckBridge, meshCollarFront,
+    legLBone, legRBone, meshLegL, meshLegR, matLegL, matLegR, legAttachL, legAttachR,
+    torsoBone,
     armLBone, armRBone, meshArmL, meshArmR, matArmL, matArmR,
     cheerArmL, cheerArmR, shyUpperArmL, shyForeArmL, shyUpperArmR, shyForeArmR,
     sitArmL, sitArmR,
     waveArmL, waveArmR,
-    headBone, meshFaceBase, meshFrontBangs, ahogeBone, tailLBone, tailRBone, matTailL, matTailR,
+    headBone, ahogeBone, tailLBone, tailRBone, matTailL, matTailR,
     fpEyeL, fpEyeR, eyeL, eyeR,
     fpBrowL, fpBrowR, browLGroup, browRGroup,
     fpMouth, mouthGroup, mouthMats, visemeMats,

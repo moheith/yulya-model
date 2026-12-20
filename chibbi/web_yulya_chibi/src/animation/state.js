@@ -84,7 +84,7 @@ export function createRigState() {
     sideFaceSmooth: { blink: 0, happy: 0, excited: 0 },
     landTimer: 0,
     landImpact: 0,
-    jumpTakeoffTimer: 0,
+    autoWaveTimer: 0,
     sprintTurnSmooth: 0,
     smoothTurnDeg: 0,
     prevSmoothTurnDeg: 0,

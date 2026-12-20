@@ -4,7 +4,7 @@
  * Conventions:
  *  - `openL`       : viewer's left eye  (Yulya's anatomical right eye)
  *  - `openR`       : viewer's right eye (Yulya's anatomical left eye)
- *  - `mouth`       : key in `mouthMats` (`smile`, `happy`, `surprised`, `pout`, `pout_puff`, `wobble`, `sad`, `cat`, `sleepy`)
+ *  - `mouth`       : key in `mouthMats` (`smile`, `happy`, `surprised`, `pout_puff`, `wobble`, `sad`, `cat`, `sleepy`)
  *  - `blush`       : overall cheek flush intensity (0..1)
  *  - `blushBridge` : nose-bridge continuous flush blend (0 = cheek ovals only, 1 = full nose+cheek blush)
  *  - `blushHatch`  : anime diagonal blush strokes intensity (0 = pure soft glow, 1 = crisp shy/panic hatch)
@@ -101,31 +101,8 @@ export const EXPR_CFG = {
   },
 };
 
-/** Create a mutable interpolated expression state initialized to `relaxed`. */
+/** Create a mutable interpolated expression state derived directly from `EXPR_CFG.relaxed`. */
 export function createExpressionState() {
-  return {
-    openL: 1.0,
-    openR: 1.0,
-    happy: 0.0,
-    star: 0.0,
-    squint: 0.0,
-    dizzy: 0.0,
-    hearts: 0.0,
-    teary: 0.0,
-    sleepyEye: 0.0,
-    sweat: 0.0,
-    fxPuff: 0.0,
-    fxZzz: 0.0,
-    fxHearts: 0.0,
-    fxSparkles: 0.0,
-    browLift: 0.0,
-    browTiltL: 0.0,
-    browTiltR: 0.0,
-    pupil: 1.0,
-    blushBridge: 0.0,
-    blushHatch: 0.0,
-    blushWarm: 0.85,
-    cheekPuff: 0.0,
-    gloom: 0.0,
-  };
+  const { mouth, blush, ...channels } = EXPR_CFG.relaxed;
+  return { ...channels };
 }

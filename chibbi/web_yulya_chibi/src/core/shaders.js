@@ -48,6 +48,104 @@ const ROT2_GLSL = `
   }
 `;
 
+const TORSO_WARP_GLSL = `
+  float v = clamp((uv.y - 0.08) / 0.86, 0.0, 1.0);
+  float u = (uv.x - 0.5) * 2.0;
+  float curve = v * v;
+  float centerBulge = cos(clamp(u * 1.25, -1.57, 1.57));
+  float farSide = clamp(u * sign(uTurnYaw), 0.0, 1.0);
+
+  pos.x *= (1.0 - (abs(uBodyX) * 0.045 + abs(uTurnYaw) * 0.085) * v);
+  pos.x -= farSide * abs(uTurnYaw) * 0.030;
+  pos.x += (uBodyX * 0.072 + uBodyZ * 0.048) * curve;
+  pos.x += centerBulge * (uBodyX * 0.022 + uTurnYaw * 0.044) * (0.25 + 0.75 * v);
+  pos.x += u * uBreath * 0.016 * sin(v * 3.14159);
+
+  pos.y += -u * (uBodyX * 0.026 + uBodyZ * 0.022) * v;
+  pos.y += uBodyY * 0.026 * v - abs(uBodyX) * 0.014 * curve;
+  pos.y += uBreath * 0.020 * v;
+`;
+
+const HEAD_TURN_GLSL = `
+  float u = (uv.x - 0.5) * 2.0;
+  float v = (uv.y - 0.52) * 2.0;
+
+  float farSide = clamp(u * sign(uAngleX), 0.0, 1.0);
+  pos.x -= farSide * abs(uAngleX) * 0.022;
+  pos.x += (1.0 - u * u) * uAngleX * 0.014;
+  pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018;
+  pos.y += -u * uAngleX * 0.008;
+  pos.x += v * uAngleX * -0.009;
+`;
+
+function buildGloomBlock(minY, maxY, lineMinY, lineMaxY, lineEdge, topWeight, lineWeight, maxMask, tintRgb) {
+  return `
+    if (uGloom > 0.01) {
+      float topGrad = smoothstep(${minY}, ${maxY}, vUv.y);
+      float dreadLines = 0.5 + 0.5 * sin(vUv.x * 138.0);
+      float lineStr = smoothstep(${lineEdge}, 0.96, dreadLines) * smoothstep(${lineMinY}, ${lineMaxY}, vUv.y);
+      float gloomMask = clamp(topGrad * ${topWeight} + lineStr * ${lineWeight}, 0.0, ${maxMask}) * uGloom;
+      c.rgb = mix(c.rgb, vec3(${tintRgb}), gloomMask);
+    }
+  `;
+}
+
+function buildTurnWarpVert(uvVarying, breathAmp, leanAmp, breezeAmp, swayAmp, pullXScale, pullYScale, ahogeAmp, ahogeBreeze, ahogePullX, ahogePullY) {
+  return `
+    uniform float uTime, uBreath, uSwayL, uSwayR, uAhoge, uLeanX, uMode;
+    uniform vec2 uPullL, uPullR, uPullAhoge;
+    varying vec2 ${uvVarying};
+    void main() {
+      ${uvVarying} = uv;
+      vec3 pos = position;
+
+      float bodyMask = smoothstep(0.14, 0.42, uv.y);
+      float upperMask = smoothstep(0.24, 0.82, uv.y);
+      pos.y += uBreath * ${breathAmp} * bodyMask;
+      pos.x += uLeanX * ${leanAmp} * upperMask * upperMask;
+
+      float tailDist = clamp((0.76 - uv.y) / 0.62, 0.0, 1.0);
+      float tailBend = tailDist * tailDist;
+      float pullArc = pow(clamp((0.80 - uv.y) / 0.64, 0.0, 1.0), 1.30);
+      float breezeL = sin(uTime * 2.2 - tailDist * 3.1 - 0.6) * ${breezeAmp};
+      float breezeR = sin(uTime * 2.2 - tailDist * 3.1 + 0.6) * ${breezeAmp};
+
+      if (uMode > 0.5) {
+        float swayMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+        float pullMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.81, 0.68, uv.y);
+        float dx = (uSwayL * ${swayAmp.side} + breezeL) * tailBend * swayMask;
+        pos.x += dx + uPullL.x * pullArc * ${pullXScale.side} * pullMask;
+        pos.y += uPullL.y * pullArc * ${pullYScale.side} * pullMask - abs(dx) * ${pullYScale.drop};
+      } else if (uMode < -0.5) {
+        float swayMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
+        float pullMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.81, 0.68, uv.y);
+        float dx = (uSwayR * ${swayAmp.side} + breezeR) * tailBend * swayMask;
+        pos.x += dx + uPullR.x * pullArc * ${pullXScale.side} * pullMask;
+        pos.y += uPullR.y * pullArc * ${pullYScale.side} * pullMask - abs(dx) * ${pullYScale.drop};
+      } else {
+        // Back view (180°): flare clearance cleanly past extended hoodie cuffs/fingertips around uv.y ~ 0.31
+        float handClear = 0.068 * exp(-pow((uv.y - 0.31) / 0.09, 2.0));
+        float leftEdge  = 0.315 - handClear;
+        float rightEdge = 0.685 + handClear;
+        float swayL = smoothstep(leftEdge + 0.025, leftEdge - 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+        float swayR = smoothstep(rightEdge - 0.025, rightEdge + 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
+        float pullMaskL = smoothstep(leftEdge + 0.015, leftEdge - 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
+        float pullMaskR = smoothstep(rightEdge - 0.015, rightEdge + 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
+        float dxL = (uSwayL * ${swayAmp.back} + breezeL) * tailBend * swayL;
+        float dxR = (uSwayR * ${swayAmp.back} + breezeR) * tailBend * swayR;
+        pos.x += dxL + dxR + uPullL.x * pullArc * ${pullXScale.back} * pullMaskL + uPullR.x * pullArc * ${pullXScale.back} * pullMaskR;
+        pos.y += uPullL.y * pullArc * ${pullYScale.back} * pullMaskL + uPullR.y * pullArc * ${pullYScale.back} * pullMaskR - (abs(dxL) + abs(dxR)) * ${pullYScale.drop};
+      }
+
+      float ahMask = smoothstep(0.905, 0.965, uv.y);
+      pos.x += (uAhoge * ${ahogeAmp} + sin(uTime * 3.1) * ${ahogeBreeze} + uPullAhoge.x * ${ahogePullX}) * ahMask;
+      pos.y += uPullAhoge.y * ${ahogePullY} * ahMask;
+
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    }
+  `;
+}
+
 /** Create a PlaneGeometry whose top-left normalized pivot `(pivU, pivV)` sits at local `(0, 0)`. */
 export function makePivotedGeo(w, h, pivU, pivV, segX = 1, segY = 1) {
   const g = new THREE.PlaneGeometry(w, h, segX, segY);
@@ -83,16 +181,21 @@ export function evalTorsoWarpOffset(baseX, uvX, uvY, bodyX, bodyY, bodyZ, turnYa
 /** Build all rig shaders & shared uniform blocks bound to a WebGLRenderer's texture anisotropy. */
 export function createRigShaders(renderer) {
   const texLoader = new THREE.TextureLoader();
+  const texCache = new Map();
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-  function loadTex(url) {
+  function loadTex(url, { mipmaps = true } = {}) {
+    const key = `${url}|${mipmaps ? 1 : 0}`;
+    if (texCache.has(key)) return texCache.get(key);
     const t = texLoader.load(url);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = mipmaps;
+    t.minFilter = mipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
     t.magFilter = THREE.LinearFilter;
     t.anisotropy = maxAniso;
     t.wrapS = THREE.ClampToEdgeWrapping;
     t.wrapT = THREE.ClampToEdgeWrapping;
+    texCache.set(key, t);
     return t;
   }
 
@@ -149,18 +252,7 @@ export function createRigShaders(renderer) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
-      fragmentShader: `
-        uniform sampler2D uTex;
-        uniform float uOpacity, uTint;
-        varying vec2 vUv;
-        void main() {
-          vec4 c = texture2D(uTex, vUv);
-          c.a *= uOpacity;
-          if (c.a < 0.01) discard;
-          gl_FragColor = vec4(c.rgb * uTint, c.a);
-          #include <colorspace_fragment>
-        }
-      `,
+      fragmentShader: TINT_OPACITY_FRAG,
     });
   }
 
@@ -313,22 +405,7 @@ export function createRigShaders(renderer) {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          float v = clamp((uv.y - 0.08) / 0.86, 0.0, 1.0);
-          float u = (uv.x - 0.5) * 2.0;
-          float curve = v * v;
-          float centerBulge = cos(clamp(u * 1.25, -1.57, 1.57));
-          float farSide = clamp(u * sign(uTurnYaw), 0.0, 1.0);
-
-          pos.x *= (1.0 - (abs(uBodyX) * 0.045 + abs(uTurnYaw) * 0.085) * v);
-          pos.x -= farSide * abs(uTurnYaw) * 0.030;
-          pos.x += (uBodyX * 0.072 + uBodyZ * 0.048) * curve;
-          pos.x += centerBulge * (uBodyX * 0.022 + uTurnYaw * 0.044) * (0.25 + 0.75 * v);
-          pos.x += u * uBreath * 0.016 * sin(v * 3.14159);
-
-          pos.y += -u * (uBodyX * 0.026 + uBodyZ * 0.022) * v;
-          pos.y += uBodyY * 0.026 * v - abs(uBodyX) * 0.014 * curve;
-          pos.y += uBreath * 0.020 * v;
-
+          ${TORSO_WARP_GLSL}
           gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
         }
       `,
@@ -357,22 +434,7 @@ export function createRigShaders(renderer) {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          float v = clamp((uv.y - 0.08) / 0.86, 0.0, 1.0);
-          float u = (uv.x - 0.5) * 2.0;
-          float curve = v * v;
-          float centerBulge = cos(clamp(u * 1.25, -1.57, 1.57));
-          float farSide = clamp(u * sign(uTurnYaw), 0.0, 1.0);
-
-          pos.x *= (1.0 - (abs(uBodyX) * 0.045 + abs(uTurnYaw) * 0.085) * v);
-          pos.x -= farSide * abs(uTurnYaw) * 0.030;
-          pos.x += (uBodyX * 0.072 + uBodyZ * 0.048) * curve;
-          pos.x += centerBulge * (uBodyX * 0.022 + uTurnYaw * 0.044) * (0.25 + 0.75 * v);
-          pos.x += u * uBreath * 0.016 * sin(v * 3.14159);
-
-          pos.y += -u * (uBodyX * 0.026 + uBodyZ * 0.022) * v;
-          pos.y += uBodyY * 0.026 * v - abs(uBodyX) * 0.014 * curve;
-          pos.y += uBreath * 0.020 * v;
-
+          ${TORSO_WARP_GLSL}
           float neckTop = smoothstep(0.73, 0.90, uv.y);
           pos.x += uHeadPullX * neckTop;
           pos.y += uHeadPullY * neckTop;
@@ -409,15 +471,7 @@ export function createRigShaders(renderer) {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          float u = (uv.x - 0.5) * 2.0;
-          float v = (uv.y - 0.52) * 2.0;
-
-          float farSide = clamp(u * sign(uAngleX), 0.0, 1.0);
-          pos.x -= farSide * abs(uAngleX) * 0.022;
-          pos.x += (1.0 - u * u) * uAngleX * 0.014;
-          pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018;
-          pos.y += -u * uAngleX * 0.008;
-          pos.x += v * uAngleX * -0.009;
+          ${HEAD_TURN_GLSL}
 
           // Elastic mochi Cheek Pinch deformer + Pouty Puffed Cheeks bulge
           vec2 dL = (uv - vec2(0.28, 0.22)) * vec2(4.4, 4.8);
@@ -496,13 +550,7 @@ export function createRigShaders(renderer) {
           }
 
           // Dramatic indigo-blue anime forehead gloom shadow + vertical dread lines (panic / dizzy!)
-          if (uGloom > 0.01) {
-            float topGrad = smoothstep(0.38, 0.82, vUv.y);
-            float dreadLines = 0.5 + 0.5 * sin(vUv.x * 138.0);
-            float lineStr = smoothstep(0.62, 0.96, dreadLines) * smoothstep(0.42, 0.78, vUv.y);
-            float gloomMask = clamp(topGrad * 0.58 + lineStr * 0.24, 0.0, 0.85) * uGloom;
-            c.rgb = mix(c.rgb, vec3(0.24, 0.28, 0.62), gloomMask);
-          }
+          ${buildGloomBlock('0.38', '0.82', '0.42', '0.78', '0.62', '0.58', '0.24', '0.85', '0.24, 0.28, 0.62')}
 
           gl_FragColor = c;
           #include <colorspace_fragment>
@@ -530,15 +578,7 @@ export function createRigShaders(renderer) {
         void main() {
           vUv = uv;
           vec3 pos = position;
-          float u = (uv.x - 0.5) * 2.0;
-          float v = (uv.y - 0.52) * 2.0;
-
-          float farSide = clamp(u * sign(uAngleX), 0.0, 1.0);
-          pos.x -= farSide * abs(uAngleX) * 0.022;
-          pos.x += (1.0 - u * u) * uAngleX * 0.014;
-          pos.y += (1.0 - u * u * 0.55) * uAngleY * 0.018;
-          pos.y += -u * uAngleX * 0.008;
-          pos.x += v * uAngleX * -0.009;
+          ${HEAD_TURN_GLSL}
 
           float innerBangs = smoothstep(0.78, 0.26, abs(u)) * smoothstep(0.95, 0.70, uv.y);
           float tip = clamp((0.88 - uv.y) / 0.52, 0.0, 1.0);
@@ -559,13 +599,7 @@ export function createRigShaders(renderer) {
         void main() {
           vec4 c = texture2D(uTex, vUv);
           if (c.a < 0.01) discard;
-          if (uGloom > 0.01) {
-            float topGrad = smoothstep(0.46, 0.90, vUv.y);
-            float dreadLines = 0.5 + 0.5 * sin(vUv.x * 138.0);
-            float lineStr = smoothstep(0.64, 0.96, dreadLines) * smoothstep(0.50, 0.86, vUv.y);
-            float gloomMask = clamp(topGrad * 0.54 + lineStr * 0.22, 0.0, 0.80) * uGloom;
-            c.rgb = mix(c.rgb, vec3(0.22, 0.27, 0.60), gloomMask);
-          }
+          ${buildGloomBlock('0.46', '0.90', '0.50', '0.86', '0.64', '0.54', '0.22', '0.80', '0.22, 0.27, 0.60')}
           gl_FragColor = c;
           #include <colorspace_fragment>
         }
@@ -739,69 +773,20 @@ export function createRigShaders(renderer) {
         uTint: { value: 1.0 },
         uOpacity: { value: 1.0 },
       },
-      vertexShader: `
-        uniform float uTime, uBreath, uSwayL, uSwayR, uAhoge, uLeanX, uMode;
-        uniform vec2 uPullL, uPullR, uPullAhoge;
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          vec3 pos = position;
-
-          float bodyMask = smoothstep(0.14, 0.42, uv.y);
-          float upperMask = smoothstep(0.24, 0.82, uv.y);
-          pos.y += uBreath * 0.014 * bodyMask;
-          pos.x += uLeanX * 0.036 * upperMask * upperMask;
-
-          float tailDist = clamp((0.76 - uv.y) / 0.62, 0.0, 1.0);
-          float tailBend = tailDist * tailDist;
-          float pullArc = pow(clamp((0.80 - uv.y) / 0.64, 0.0, 1.0), 1.30);
-          float breezeL = sin(uTime * 2.2 - tailDist * 3.1 - 0.6) * 0.022;
-          float breezeR = sin(uTime * 2.2 - tailDist * 3.1 + 0.6) * 0.022;
-
-          if (uMode > 0.5) {
-            float swayMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
-            float pullMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.81, 0.68, uv.y);
-            float dx = (uSwayL * 0.16 + breezeL) * tailBend * swayMask;
-            pos.x += dx + uPullL.x * pullArc * 0.52 * pullMask;
-            pos.y += uPullL.y * pullArc * 0.38 * pullMask - abs(dx) * 0.14;
-          } else if (uMode < -0.5) {
-            float swayMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
-            float pullMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.81, 0.68, uv.y);
-            float dx = (uSwayR * 0.16 + breezeR) * tailBend * swayMask;
-            pos.x += dx + uPullR.x * pullArc * 0.52 * pullMask;
-            pos.y += uPullR.y * pullArc * 0.38 * pullMask - abs(dx) * 0.14;
-          } else {
-            // Back view (180°): flare clearance cleanly past extended hoodie cuffs/fingertips around uv.y ~ 0.31
-            float handClear = 0.068 * exp(-pow((uv.y - 0.31) / 0.09, 2.0));
-            float leftEdge  = 0.315 - handClear;
-            float rightEdge = 0.685 + handClear;
-            float swayL = smoothstep(leftEdge + 0.025, leftEdge - 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
-            float swayR = smoothstep(rightEdge - 0.025, rightEdge + 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
-            float pullMaskL = smoothstep(leftEdge + 0.015, leftEdge - 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
-            float pullMaskR = smoothstep(rightEdge - 0.015, rightEdge + 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
-            float dxL = (uSwayL * 0.15 + breezeL) * tailBend * swayL;
-            float dxR = (uSwayR * 0.15 + breezeR) * tailBend * swayR;
-            pos.x += dxL + dxR + uPullL.x * pullArc * 0.50 * pullMaskL + uPullR.x * pullArc * 0.50 * pullMaskR;
-            pos.y += uPullL.y * pullArc * 0.36 * pullMaskL + uPullR.y * pullArc * 0.36 * pullMaskR - (abs(dxL) + abs(dxR)) * 0.14;
-          }
-
-          float ahMask = smoothstep(0.905, 0.965, uv.y);
-          pos.x += (uAhoge * 0.025 + sin(uTime * 3.1) * 0.008 + uPullAhoge.x * 0.28) * ahMask;
-          pos.y += uPullAhoge.y * 0.24 * ahMask;
-
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-        }
-      `,
+      vertexShader: buildTurnWarpVert(
+        'vUv', '0.014', '0.036', '0.022',
+        { side: '0.16', back: '0.15' },
+        { side: '0.52', back: '0.50' },
+        { side: '0.38', back: '0.36', drop: '0.14' },
+        '0.025', '0.008', '0.28', '0.24',
+      ),
       fragmentShader: TINT_OPACITY_FRAG,
     });
   }
 
   /** Single-frame zero-ghosting 48-angle (8x6) 360° turntable atlas shader with living hair/breath deformation. */
   function makeTurn360AtlasMat(url, cols = 8, rows = 6) {
-    const tex = loadTex(url);
-    tex.generateMipmaps = false;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
+    const tex = loadTex(url, { mipmaps: false });
     return new THREE.ShaderMaterial({
       transparent: true,
       depthTest: false,
@@ -826,58 +811,13 @@ export function createRigShaders(renderer) {
         uTint: { value: 1.0 },
         uOpacity: { value: 1.0 },
       },
-      vertexShader: `
-        uniform float uTime, uBreath, uSwayL, uSwayR, uAhoge, uLeanX, uMode;
-        uniform vec2 uPullL, uPullR, uPullAhoge;
-        varying vec2 vLocalUv;
-        void main() {
-          vLocalUv = uv;
-          vec3 pos = position;
-
-          float bodyMask = smoothstep(0.14, 0.42, uv.y);
-          float upperMask = smoothstep(0.24, 0.82, uv.y);
-          pos.y += uBreath * 0.012 * bodyMask;
-          pos.x += uLeanX * 0.028 * upperMask * upperMask;
-
-          float tailDist = clamp((0.76 - uv.y) / 0.62, 0.0, 1.0);
-          float tailBend = tailDist * tailDist;
-          float pullArc = pow(clamp((0.80 - uv.y) / 0.64, 0.0, 1.0), 1.30);
-          float breezeL = sin(uTime * 2.2 - tailDist * 3.1 - 0.6) * 0.018;
-          float breezeR = sin(uTime * 2.2 - tailDist * 3.1 + 0.6) * 0.018;
-
-          if (uMode > 0.5) {
-            float swayMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
-            float pullMask = smoothstep(0.46, 0.30, uv.x) * smoothstep(0.81, 0.68, uv.y);
-            float dx = (uSwayL * 0.14 + breezeL) * tailBend * swayMask;
-            pos.x += dx + uPullL.x * pullArc * 0.48 * pullMask;
-            pos.y += uPullL.y * pullArc * 0.34 * pullMask - abs(dx) * 0.12;
-          } else if (uMode < -0.5) {
-            float swayMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.08, 0.22, uv.y) * smoothstep(0.84, 0.72, uv.y);
-            float pullMask = smoothstep(0.54, 0.70, uv.x) * smoothstep(0.81, 0.68, uv.y);
-            float dx = (uSwayR * 0.14 + breezeR) * tailBend * swayMask;
-            pos.x += dx + uPullR.x * pullArc * 0.48 * pullMask;
-            pos.y += uPullR.y * pullArc * 0.34 * pullMask - abs(dx) * 0.12;
-          } else {
-            float handClear = 0.068 * exp(-pow((uv.y - 0.31) / 0.09, 2.0));
-            float leftEdge  = 0.315 - handClear;
-            float rightEdge = 0.685 + handClear;
-            float swayL = smoothstep(leftEdge + 0.025, leftEdge - 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
-            float swayR = smoothstep(rightEdge - 0.025, rightEdge + 0.045, uv.x) * smoothstep(0.10, 0.24, uv.y) * smoothstep(0.84, 0.70, uv.y);
-            float pullMaskL = smoothstep(leftEdge + 0.015, leftEdge - 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
-            float pullMaskR = smoothstep(rightEdge - 0.015, rightEdge + 0.045, uv.x) * smoothstep(0.80, 0.66, uv.y);
-            float dxL = (uSwayL * 0.13 + breezeL) * tailBend * swayL;
-            float dxR = (uSwayR * 0.13 + breezeR) * tailBend * swayR;
-            pos.x += dxL + dxR + uPullL.x * pullArc * 0.46 * pullMaskL + uPullR.x * pullArc * 0.46 * pullMaskR;
-            pos.y += uPullL.y * pullArc * 0.34 * pullMaskL + uPullR.y * pullArc * 0.34 * pullMaskR - (abs(dxL) + abs(dxR)) * 0.12;
-          }
-
-          float ahMask = smoothstep(0.905, 0.965, uv.y);
-          pos.x += (uAhoge * 0.022 + sin(uTime * 3.1) * 0.007 + uPullAhoge.x * 0.26) * ahMask;
-          pos.y += uPullAhoge.y * 0.22 * ahMask;
-
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-        }
-      `,
+      vertexShader: buildTurnWarpVert(
+        'vLocalUv', '0.012', '0.028', '0.018',
+        { side: '0.14', back: '0.13' },
+        { side: '0.48', back: '0.46' },
+        { side: '0.34', back: '0.34', drop: '0.12' },
+        '0.022', '0.007', '0.26', '0.22',
+      ),
       fragmentShader: `
         uniform sampler2D uTex;
         uniform float uCols, uRows, uCellCol, uCellRow, uTint, uOpacity;

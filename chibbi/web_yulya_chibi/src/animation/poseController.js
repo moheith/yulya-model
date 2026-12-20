@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { PX, Z, TURN_CONFIG } from '../config/constants.js';
+import { classifyMotion } from '../core/math.js';
 
 /** Subtle front-rig transition step during the brief 0.08s turn into side-profile walking. */
 function applyTurnEntryWalkPose({ pose, wPh, f, amp }) {
@@ -273,9 +274,9 @@ export function computeBasePose({
     //   0.20-0.84: overhead cheer launch -> apex knee-tuck + butterfly twin-tail flare -> landing reach
     //   0.84-1.00: cushioned landing squash + subtle boot dust puff
     const hopFreq = 1.15;
-    const prevPh = ((t - dt) * hopFreq) % 1.0;
+    const prevPh = (((t - dt) * hopFreq) % 1.0 + 1.0) % 1.0;
     const ph = ((t * hopFreq) % 1.0 + 1.0) % 1.0;
-    if (prevPh < 0.84 && ph >= 0.84 && onHopLand) {
+    if (state.debugTimeOverride === null && prevPh < 0.84 && ph >= 0.84 && onHopLand) {
       onHopLand();
     }
     if (ph < 0.20) {
@@ -549,9 +550,7 @@ export function smoothPoseAndPlaceRoot({ dt, state, rig, shadowMesh, pgState, rx
   const { poseSmooth, debugTimeOverride, chibiScale } = state;
 
   // True directional 90° Side-Profile Walk, Sprint & Side-Jump turn (faces exact travel direction — zero crab walking!)
-  const isPgWalk = !!(pgState && pgState.grounded && pgState.state === 'WALK');
-  const isPgSideJump = !!(pgState && (pgState.state === 'JUMP' || pgState.state === 'FALL') && Math.abs(pgState.vx) > 0.55);
-  const isShowcaseWalk = state.activeMode === 'walk' && !(pgState && pgState.state !== 'IDLE' && pgState.state !== 'WALK');
+  const { isPgWalk, isPgSideJump, isShowcaseWalk } = classifyMotion(state, pgState);
   const wantWalkTurn = (isPgWalk || isPgSideJump)
     ? (pgState.facing >= 0 ? 90.0 : -90.0)
     : (isShowcaseWalk ? 90.0 : 0.0);

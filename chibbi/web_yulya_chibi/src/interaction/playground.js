@@ -7,8 +7,9 @@
  * keyboard controls (`A/D`, `Space`, `S`), and autonomous exploring/sitting AI.
  */
 import * as THREE from 'three';
+import { CAMERA_FOV, STAGE_LAYOUT } from '../config/constants.js';
 
-const FOV_HALF_TAN = Math.tan(THREE.MathUtils.degToRad(26) * 0.5);
+const FOV_HALF_TAN = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV) * 0.5);
 
 const DEFAULT_BOXES = [
   { id: 'box-step',   kind: 'solid',  tag: 'SOLID BOX',      text: 'Step Block',          xPct: 0.16, yPct: 0.78, w: 158, h: 58 },
@@ -78,7 +79,6 @@ export class YulyaPlayground {
 
     // Emote bubble timer
     this.emoteTimer = 0;
-    this.emoteText = '';
 
     // Autonomous Shimeji AI planner (calm idle/stroll/sit pacing by default)
     this.ai = {
@@ -128,6 +128,16 @@ export class YulyaPlayground {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.keys.shift = false;
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.keys.up = false;
     });
+    window.addEventListener('blur', () => this.clearKeys());
+  }
+
+  clearKeys() {
+    this.keys.left = false;
+    this.keys.right = false;
+    this.keys.up = false;
+    this.keys.down = false;
+    this.keys.shift = false;
+    this.keys.jumpPressed = false;
   }
 
   resize() {
@@ -137,23 +147,26 @@ export class YulyaPlayground {
     this.hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this._layoutFloorLine();
     // Keep boxes cleanly inside viewport on resize
-    const maxRight = Math.max(360, window.innerWidth - 310);
-    const maxBot = Math.max(260, window.innerHeight - 66);
+    const maxRight = Math.max(360, window.innerWidth - STAGE_LAYOUT.SIDEBAR_RESERVE);
+    const maxBot = Math.max(260, window.innerHeight - STAGE_LAYOUT.BOX_MARGIN_BOTTOM);
     for (const b of this.boxes) {
-      b.px = THREE.MathUtils.clamp(b.px, 28, Math.max(28, maxRight - b.w));
+      b.px = THREE.MathUtils.clamp(b.px, STAGE_LAYOUT.PAD_LEFT, Math.max(STAGE_LAYOUT.PAD_LEFT, maxRight - b.w));
       b.py = THREE.MathUtils.clamp(b.py, 92, Math.max(92, maxBot - b.h));
       this._applyBoxDOM(b);
     }
   }
 
   _layoutFloorLine() {
-    this.floorLineEl.style.top = `${window.innerHeight - 56}px`;
+    this.floorLineEl.style.top = `${window.innerHeight - STAGE_LAYOUT.FLOOR_OFFSET}px`;
   }
 
   setEnabled(on) {
     this.enabled = on;
     this.worldLayer.classList.toggle('hidden', !on);
     if (!on) {
+      this.endDragBox();
+      this.finishEditBox();
+      this.clearKeys();
       this.hctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       this.hideEmote();
     }
@@ -181,7 +194,6 @@ export class YulyaPlayground {
   }
 
   showEmote(text, dur = 1.6) {
-    this.emoteText = text;
     this.emoteTimer = dur;
     this.emoteBadge.textContent = text;
     this.emoteBadge.classList.add('show');
@@ -427,8 +439,8 @@ export class YulyaPlayground {
     const b = this.draggingBox;
     const oldPx = b.px;
     const oldPy = b.py;
-    const maxRight = Math.max(360, window.innerWidth - 310);
-    const maxBot = Math.max(260, window.innerHeight - 66);
+    const maxRight = Math.max(360, window.innerWidth - STAGE_LAYOUT.SIDEBAR_RESERVE);
+    const maxBot = Math.max(260, window.innerHeight - STAGE_LAYOUT.BOX_MARGIN_BOTTOM);
     b.px = THREE.MathUtils.clamp(clientX - this.dragBoxOffset.x, 16, Math.max(16, maxRight - b.w));
     b.py = THREE.MathUtils.clamp(clientY - this.dragBoxOffset.y, 72, Math.max(72, maxBot - b.h));
     this._applyBoxDOM(b);
@@ -520,13 +532,32 @@ export class YulyaPlayground {
     return true;
   }
 
+  _makeWorldRect(r, cam) {
+    const tl = this.screenToWorld(r.left, r.top, cam);
+    const br = this.screenToWorld(r.right, r.bottom, cam);
+    return {
+      left: tl.x,
+      right: br.x,
+      top: tl.y,
+      bottom: br.y,
+      cx: (tl.x + br.x) * 0.5,
+      cy: (tl.y + br.y) * 0.5,
+      w: br.x - tl.x,
+      h: tl.y - br.y,
+    };
+  }
+
   // Sync every DOM box's live bounding rect + passive `.title-block` into Three.js world-space AABBs!
   syncPlatforms(cam, dt) {
     this.lastCam = { x: cam.x, y: cam.y, z: cam.z };
 
     // Playable world bounds
-    const bTL = this.screenToWorld(28, 76, cam);
-    const bBR = this.screenToWorld(Math.max(360, window.innerWidth - 310), window.innerHeight - 56, cam);
+    const bTL = this.screenToWorld(STAGE_LAYOUT.PAD_LEFT, STAGE_LAYOUT.PAD_TOP, cam);
+    const bBR = this.screenToWorld(
+      Math.max(360, window.innerWidth - STAGE_LAYOUT.SIDEBAR_RESERVE),
+      window.innerHeight - STAGE_LAYOUT.FLOOR_OFFSET,
+      cam,
+    );
     this.bounds.left = bTL.x;
     this.bounds.right = bBR.x;
     this.bounds.floorY = bBR.y;
@@ -546,18 +577,7 @@ export class YulyaPlayground {
       const r = b.el.getBoundingClientRect();
       b.w = r.width;
       b.h = r.height;
-      const tl = this.screenToWorld(r.left, r.top, cam);
-      const br = this.screenToWorld(r.right, r.bottom, cam);
-      b.worldRect = {
-        left: tl.x,
-        right: br.x,
-        top: tl.y,
-        bottom: br.y,
-        cx: (tl.x + br.x) * 0.5,
-        cy: (tl.y + br.y) * 0.5,
-        w: br.x - tl.x,
-        h: tl.y - br.y,
-      };
+      b.worldRect = this._makeWorldRect(r, cam);
       const isActive = this.onPlatform && this.onPlatform.id === b.id;
       b.el.classList.toggle('active-contact', !!isActive);
       allPlats.push(b);
@@ -566,25 +586,13 @@ export class YulyaPlayground {
     // Also include the top-left `.title-block` card as a passive one-way platform if Yulya bounces/drops onto it!
     const titleEl = document.querySelector('.title-block');
     if (titleEl) {
-      const r = titleEl.getBoundingClientRect();
-      const tl = this.screenToWorld(r.left, r.top, cam);
-      const br = this.screenToWorld(r.right, r.bottom, cam);
       allPlats.push({
         id: 'ui-title-block',
         kind: 'oneway',
         el: titleEl,
         springY: 0,
         springVel: 0,
-        worldRect: {
-          left: tl.x,
-          right: br.x,
-          top: tl.y,
-          bottom: br.y,
-          cx: (tl.x + br.x) * 0.5,
-          cy: (tl.y + br.y) * 0.5,
-          w: br.x - tl.x,
-          h: tl.y - br.y,
-        },
+        worldRect: this._makeWorldRect(titleEl.getBoundingClientRect(), cam),
       });
     }
     return allPlats;
@@ -1172,7 +1180,7 @@ export class YulyaPlayground {
   _updateEmotePos(cam, bodyH) {
     if (this.emoteTimer <= 0) return;
     const sp = this.worldToScreen(this.x, this.footY + bodyH + 0.12, cam);
-    this.emoteBadge.style.left = `${Math.round(THREE.MathUtils.clamp(sp.x, 70, window.innerWidth - 330))}px`;
+    this.emoteBadge.style.left = `${Math.round(THREE.MathUtils.clamp(sp.x, 70, window.innerWidth - STAGE_LAYOUT.SIDEBAR_RESERVE - 20))}px`;
     this.emoteBadge.style.top = `${Math.round(Math.max(36, sp.y))}px`;
   }
 
@@ -1186,8 +1194,8 @@ export class YulyaPlayground {
     ctx.lineWidth = 2;
     ctx.setLineDash([7, 5]);
     ctx.beginPath();
-    ctx.moveTo(24, flY);
-    ctx.lineTo(window.innerWidth - 306, flY);
+    ctx.moveTo(STAGE_LAYOUT.FLOOR_LINE_LEFT, flY);
+    ctx.lineTo(window.innerWidth - STAGE_LAYOUT.FLOOR_LINE_RIGHT, flY);
     ctx.stroke();
     ctx.setLineDash([]);
 

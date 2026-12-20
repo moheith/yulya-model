@@ -72,6 +72,7 @@ const actions = {
   setMode(mode) {
     const wasTurn = state.activeMode === 'turn';
     state.activeMode = mode;
+    state.autoWaveTimer = 0;
     if (wasTurn && mode !== 'turn') {
       dom.turnSlider.value = String(Math.round(state.manualTurnDeg));
       dom.turnValEl.textContent = `${Math.round(state.manualTurnDeg)}°`;
@@ -210,6 +211,7 @@ const actions = {
     lipSync.stopTalk();
     triggerIdleBehavior(state, 'none');
     state.landTimer = 0;
+    state.autoWaveTimer = 0;
     actions.setMouthViseme('auto');
     actions.setHandForm('auto');
     actions.setMode('idle');
@@ -320,6 +322,7 @@ createYulyaSDK({
 
 // 5. 60 FPS Live2D animation, physics & hitbox loop
 const clock = new THREE.Clock();
+const _activeMouse = new THREE.Vector2();
 
 function animate() {
   requestAnimationFrame(animate);
@@ -328,6 +331,11 @@ function animate() {
   state.frameCount++;
   state.timeAcc += dt;
   const t = state.debugTimeOverride !== null ? state.debugTimeOverride : state.timeAcc;
+
+  if (state.autoWaveTimer > 0) {
+    state.autoWaveTimer = Math.max(0, state.autoWaveTimer - dt);
+    if (state.autoWaveTimer === 0 && state.activeMode === 'wave') actions.setMode('idle');
+  }
 
   // Smooth camera transition
   const cLerp = Math.min(1, dt * 8.0);
@@ -358,11 +366,11 @@ function animate() {
   state.saccadeSmoothY += (state.saccadeTargetY - state.saccadeSmoothY) * sacLerp;
 
   const activeMouse = state.mouseTrackEnabled
-    ? new THREE.Vector2(
+    ? _activeMouse.set(
         THREE.MathUtils.clamp(state.mouseRaw.x + state.saccadeSmoothX, -1, 1),
         THREE.MathUtils.clamp(state.mouseRaw.y + state.saccadeSmoothY, -1, 1),
       )
-    : new THREE.Vector2(state.saccadeSmoothX * 0.6, state.saccadeSmoothY * 0.6);
+    : _activeMouse.set(state.saccadeSmoothX * 0.6, state.saccadeSmoothY * 0.6);
 
   state.eyePrev.copy(state.eyeSmooth);
   state.headPrev.copy(state.headSmooth);

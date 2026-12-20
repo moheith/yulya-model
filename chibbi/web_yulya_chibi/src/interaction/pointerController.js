@@ -13,6 +13,7 @@ export function bindPointerControls({
   const raycaster = new THREE.Raycaster();
   const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const intersectPt = new THREE.Vector3();
+  const tmpNdc = new THREE.Vector2();
 
   const { chibiRoot, hitTargets } = rig;
   const {
@@ -123,8 +124,8 @@ export function bindPointerControls({
   canvas.addEventListener('pointerdown', (e) => {
     sound?.ensureUnlocked();
     if (playground.editingBox) playground.finishEditBox();
-    const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
+    tmpNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    raycaster.setFromCamera(tmpNdc, camera);
 
     // 1. Pullable body-part hitboxes first
     if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
@@ -241,7 +242,7 @@ export function bindPointerControls({
           actions.setExpression('happy', 1.2);
         } else {
           actions.setMode('wave');
-          setTimeout(() => { if (state.activeMode === 'wave') actions.setMode('idle'); }, 2200);
+          state.autoWaveTimer = 2.2;
         }
         return;
       }
@@ -272,8 +273,8 @@ export function bindPointerControls({
       return;
     }
 
-    const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
+    tmpNdc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+    raycaster.setFromCamera(tmpNdc, camera);
     const hits = raycaster.intersectObjects(hitTargets);
     if (hits.length === 0) return;
     const localY = (hits[0].point.y - chibiRoot.position.y) / chibiScale;
@@ -296,6 +297,24 @@ export function bindPointerControls({
       tailR1.impulse(0.34 * bounceScale);
       actions.setExpression('happy', 1.4);
       rig.burstSparkles(chibiRoot.position.x, chibiRoot.position.y + 0.25);
+    }
+  });
+
+  // Safety cleanup when OS/browser cancels a drag or touch gesture mid-pull
+  window.addEventListener('pointercancel', () => {
+    if (state.boxDown) {
+      if (state.boxDown.dragged) playground.endDragBox();
+      state.boxDown = null;
+    }
+    if (bodyPull.activePart || state.pullPendingZone) {
+      bodyPull.endPull();
+      state.pullPendingZone = null;
+      canvas.classList.remove('picking');
+    }
+    if (state.pointerDown || state.pickedUp) {
+      state.pointerDown = false;
+      state.pickedUp = false;
+      canvas.classList.remove('picking');
     }
   });
 }

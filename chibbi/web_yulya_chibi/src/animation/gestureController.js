@@ -3,7 +3,18 @@
  * headpat combos, and live per-part limb pull overrides.
  */
 import * as THREE from 'three';
-import { wrapAngle } from '../core/springs.js';
+import { wrapAngle } from '../core/math.js';
+
+function setMirrorArms(pose, armRot, handRot, handPose = null) {
+  pose.useWaveArmL = pose.useWaveArmR = true;
+  if (handPose) pose.waveHandLPose = pose.waveHandRPose = handPose;
+  pose.armLBaseRot = -armRot;
+  pose.armRBaseRot =  armRot;
+  if (handRot !== null) {
+    pose.waveHandLRot =  handRot;
+    pose.waveHandRRot = -handRot;
+  }
+}
 
 export function triggerHeadpatAction({ state, springs, rig, bodyPull, sound, playground, actions }) {
   const { bounceScale, chibiScale } = state;
@@ -126,10 +137,7 @@ export function applyGesturesAndPulls({ dt, t, state, springs, bodyPull, pgState
     const furious = state.annoyanceLevel >= 2.6;
     showAngerVein = fierce || furious;
     if (furious) {
-      pose.useWaveArmL = pose.useWaveArmR = true;
-      pose.waveHandLPose = pose.waveHandRPose = 'flipoff';
-      pose.armLBaseRot = -0.28 + tremor; pose.armRBaseRot = 0.28 - tremor;
-      pose.waveHandLRot = 0.20 + tremor * 1.3; pose.waveHandRRot = -0.20 - tremor * 1.3;
+      setMirrorArms(pose, 0.28 - tremor, 0.20 + tremor * 1.3, 'flipoff');
     } else {
       const reactRight = teasePullPart.endsWith('_l');
       const p = fierce ? 'flipoff' : 'point';
@@ -145,10 +153,7 @@ export function applyGesturesAndPulls({ dt, t, state, springs, bodyPull, pgState
     const tremor = Math.sin(t * 38.0) * 0.05;
     showAngerVein = gestureReact.angerVein;
     if (gestureReact.kind === 'double_flipoff') {
-      pose.useWaveArmL = pose.useWaveArmR = true;
-      pose.waveHandLPose = pose.waveHandRPose = 'flipoff';
-      pose.armLBaseRot = -0.28 + tremor; pose.armRBaseRot = 0.28 - tremor;
-      pose.waveHandLRot = 0.20 + tremor * 1.4; pose.waveHandRRot = -0.20 - tremor * 1.4;
+      setMirrorArms(pose, 0.28 - tremor, 0.20 + tremor * 1.4, 'flipoff');
       pose.modeTilt += Math.sin(t * 16.0) * 0.04;
       squishSpring.target = (0.06 + Math.sin(t * 20.0) * 0.04) * bounceScale;
     } else if (gestureReact.kind === 'flipoff' || gestureReact.kind === 'point') {
@@ -182,35 +187,25 @@ export function applyGesturesAndPulls({ dt, t, state, springs, bodyPull, pgState
     if (state.handFormOverride === 'flipoff') {
       const tremor = Math.sin(t * 34.0) * 0.045;
       showAngerVein = true;
-      pose.armLBaseRot = -0.28 + tremor; pose.armRBaseRot = 0.28 - tremor;
-      pose.waveHandLRot = 0.20 + tremor * 1.3; pose.waveHandRRot = -0.20 - tremor * 1.3;
+      setMirrorArms(pose, 0.28 - tremor, 0.20 + tremor * 1.3);
     } else if (state.handFormOverride === 'shy') {
       const tap = Math.sin(t * 6.0) * 0.045;
-      pose.armLBaseRot = 0.03 + tap; pose.armRBaseRot = -0.03 - tap;
+      setMirrorArms(pose, -0.03 - tap, null);
     } else if (state.handFormOverride === 'catpaw') {
-      pose.armLBaseRot = -0.24 + bobH * 0.08; pose.armRBaseRot = 0.24 - bobH * 0.08;
-      pose.waveHandLRot = 0.22 + bobH * 0.12; pose.waveHandRRot = -0.22 - bobH * 0.12;
+      setMirrorArms(pose, 0.24 - bobH * 0.08, 0.22 + bobH * 0.12);
     } else if (state.handFormOverride === 'thumbsup') {
       const pump = Math.sin(t * 5.6) * 0.065;
-      pose.armLBaseRot = -0.24 - pump; pose.armRBaseRot = 0.24 + pump;
-      pose.waveHandLRot = 0.20 + pump * 0.6; pose.waveHandRRot = -0.20 - pump * 0.6;
+      setMirrorArms(pose, 0.24 + pump, 0.20 + pump * 0.6);
     } else {
-      pose.armLBaseRot = -0.26 + bobH * 0.08; pose.armRBaseRot = 0.26 - bobH * 0.08;
-      pose.waveHandLRot = 0.20 + bobH * 0.12; pose.waveHandRRot = -0.20 - bobH * 0.12;
+      setMirrorArms(pose, 0.26 - bobH * 0.08, 0.20 + bobH * 0.12);
     }
   } else if (state.handFormOverride === 'auto' && !isBusyArmMode && state.activeMode !== 'sit' && state.activeMode !== 'doze') {
     const bobE = Math.sin(t * 3.4);
     if (state.activeMode === 'shy' || state.targetExpr === 'shy') {
-      pose.useWaveArmL = pose.useWaveArmR = true;
-      pose.waveHandLPose = pose.waveHandRPose = 'shy';
       const tap = Math.sin(t * 5.6) * 0.045;
-      pose.armLBaseRot =  0.03 + tap;
-      pose.armRBaseRot = -0.03 - tap;
+      setMirrorArms(pose, -0.03 - tap, null, 'shy');
     } else if (state.targetExpr === 'smug') {
-      pose.useWaveArmL = pose.useWaveArmR = true;
-      pose.waveHandLPose = pose.waveHandRPose = 'catpaw';
-      pose.armLBaseRot = -0.22 + bobE * 0.08; pose.armRBaseRot = 0.22 - bobE * 0.08;
-      pose.waveHandLRot = 0.22 + bobE * 0.12; pose.waveHandRRot = -0.22 - bobE * 0.12;
+      setMirrorArms(pose, 0.22 - bobE * 0.08, 0.22 + bobE * 0.12, 'catpaw');
     } else if (state.targetExpr === 'pouty') {
       pose.useWaveArmL = pose.useWaveArmR = true;
       pose.waveHandLPose = 'point'; pose.waveHandRPose = 'fist';

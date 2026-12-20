@@ -59,6 +59,7 @@ export class YulyaSoundEngine {
 
     // Monophonic voice bus state
     this.activeVoice = null; // { src, gain, priority, clipId, endedAt }
+    this._voiceReqId = 0;    // guards async fetches from stomping a newer clip
     this.lastGroupTime = new Map();
     this.lastClipByGroup = new Map();
     this.lastClipPlayed = null;
@@ -233,8 +234,9 @@ export class YulyaSoundEngine {
       if (priority < this.activeVoice.priority) return null;
     }
 
+    const reqId = ++this._voiceReqId;
     const startPlayback = (buffer) => {
-      if (!buffer || !this.ctx || !this.voiceEnabled) return;
+      if (reqId !== this._voiceReqId || !buffer || !this.ctx || !this.voiceEnabled) return;
       this.stopVoice();
 
       const now = this.ctx.currentTime;
@@ -272,6 +274,25 @@ export class YulyaSoundEngine {
     return clipId;
   }
 
+  /** Helper to fire a crisp frequency-swept tone with attack/decay envelope on the SFX bus. */
+  _tone(type, f0, ramps, peak, dur, t0 = null) {
+    const ctx = this.ctx;
+    const start = t0 === null ? ctx.currentTime : t0;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f0, start);
+    for (const [freq, dt] of ramps) osc.frequency.exponentialRampToValueAtTime(freq, start + dt);
+    g.gain.setValueAtTime(0.001, start);
+    g.gain.linearRampToValueAtTime(peak, start + Math.min(0.015, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(start);
+    osc.stop(start + dur + 0.01);
+    return osc;
+  }
+
   /**
    * Synthesize crisp, zero-latency pastel anime cartoon foley SFX on the SFX bus.
    * Kinds: `squish` | `boing` | `bounce` | `sparkle` | `whoosh` | `land` | `bonk` | `step` | `pop`
@@ -285,67 +306,24 @@ export class YulyaSoundEngine {
     const amp = Math.max(0.2, Math.min(1.4, intensity));
 
     if (kind === 'squish') {
-      // Elastic mochi cheek/body grab squish
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(460, now + 0.075);
-      osc.frequency.exponentialRampToValueAtTime(320, now + 0.13);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.24 * amp, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); osc.stop(now + 0.15);
+      this._tone('sine', 240, [[460, 0.075], [320, 0.13]], 0.24 * amp, 0.14);
     } else if (kind === 'boing') {
-      // Playful rubber-band snap-back / ahoge spring boing
-      const osc = ctx.createOscillator();
+      const osc = this._tone('triangle', 230, [[560, 0.07], [360, 0.24]], 0.22 * amp, 0.26);
       const lfo = ctx.createOscillator();
       const lfoG = ctx.createGain();
-      const g = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(230, now);
-      osc.frequency.exponentialRampToValueAtTime(560, now + 0.07);
-      osc.frequency.exponentialRampToValueAtTime(360, now + 0.24);
       lfo.frequency.value = 34;
       lfoG.gain.value = 38;
-      lfo.connect(lfoG); lfoG.connect(osc.frequency);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.22 * amp, now + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); lfo.start(now);
-      osc.stop(now + 0.27); lfo.stop(now + 0.27);
+      lfo.connect(lfoG);
+      lfoG.connect(osc.frequency);
+      lfo.start(now);
+      lfo.stop(now + 0.27);
     } else if (kind === 'bounce') {
-      // Trampoline super-bounce BOING!
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(165, now);
-      osc.frequency.exponentialRampToValueAtTime(680, now + 0.16);
-      osc.frequency.exponentialRampToValueAtTime(490, now + 0.30);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.32 * amp, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); osc.stop(now + 0.33);
+      this._tone('sine', 165, [[680, 0.16], [490, 0.30]], 0.32 * amp, 0.32);
     } else if (kind === 'sparkle') {
-      // Pastel anime headpat sparkle bell arpeggio (C6-E6-G6-B6)
-      const notes = [1046.5, 1318.5, 1568.0, 1975.5];
-      notes.forEach((freq, idx) => {
-        const t0 = now + idx * 0.036;
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t0);
-        g.gain.setValueAtTime(0.001, t0);
-        g.gain.linearRampToValueAtTime(0.14 * amp, t0 + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
-        osc.connect(g); g.connect(this.sfxGain);
-        osc.start(t0); osc.stop(t0 + 0.24);
+      [1046.5, 1318.5, 1568.0, 1975.5].forEach((freq, idx) => {
+        this._tone('sine', freq, [], 0.14 * amp, 0.22, now + idx * 0.036);
       });
     } else if (kind === 'whoosh') {
-      // Airy fling toss whoosh
       if (!this._noiseBuf) return;
       const src = ctx.createBufferSource();
       src.buffer = this._noiseBuf;
@@ -359,56 +337,19 @@ export class YulyaSoundEngine {
       g.gain.setValueAtTime(0.001, now);
       g.gain.linearRampToValueAtTime(0.24 * amp, now + 0.05);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
-      src.connect(filt); filt.connect(g); g.connect(this.sfxGain);
-      src.start(now); src.stop(now + 0.28);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(this.sfxGain);
+      src.start(now);
+      src.stop(now + 0.28);
     } else if (kind === 'land') {
-      // Soft pillowy boot landing thud + gentle dust air puff
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(138, now);
-      osc.frequency.exponentialRampToValueAtTime(58, now + 0.09);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.22 * amp, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); osc.stop(now + 0.12);
+      this._tone('sine', 138, [[58, 0.09]], 0.22 * amp, 0.11);
     } else if (kind === 'bonk') {
-      // Cute hollow cartoon bonk!
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(340, now);
-      osc.frequency.exponentialRampToValueAtTime(155, now + 0.10);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.32 * amp, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); osc.stop(now + 0.14);
+      this._tone('triangle', 340, [[155, 0.10]], 0.32 * amp, 0.13);
     } else if (kind === 'step') {
-      // Ultra-soft muffled chibi boot step tap
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(185 + Math.random() * 35, now);
-      osc.frequency.exponentialRampToValueAtTime(88, now + 0.045);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.095 * amp, now + 0.005);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); osc.stop(now + 0.06);
+      this._tone('sine', 185 + Math.random() * 35, [[88, 0.045]], 0.095 * amp, 0.055);
     } else if (kind === 'pop') {
-      // Cute bubble pop for pick-up, jump takeoff & sit
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(360, now);
-      osc.frequency.exponentialRampToValueAtTime(640, now + 0.055);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.18 * amp, now + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-      osc.connect(g); g.connect(this.sfxGain);
-      osc.start(now); osc.stop(now + 0.08);
+      this._tone('sine', 360, [[640, 0.055]], 0.18 * amp, 0.07);
     }
   }
 

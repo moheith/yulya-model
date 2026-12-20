@@ -1,6 +1,6 @@
 /**
- * Damped harmonic spring physics primitives and angle helpers shared across
- * Live2D secondary motion (hair, bangs, eye-shine) and interactive pull physics.
+ * Damped harmonic spring physics primitives shared across Live2D secondary
+ * motion (hair, bangs, eye-shine) and interactive elastic pull physics.
  */
 
 /** 1D damped harmonic oscillator for snappy squash, hair sway, and rebound. */
@@ -61,12 +61,4 @@ export class Spring2D {
     this.y += this.vy * dt;
     return this;
   }
-}
-
-/** Wrap any angle in radians cleanly into [-PI, +PI]. */
-export function wrapAngle(rad) {
-  let a = rad;
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
 }

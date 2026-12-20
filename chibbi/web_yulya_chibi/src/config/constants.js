@@ -50,6 +50,20 @@ export const FEAT = {
   mouth:  { cx: 0.501745, cy: 0.723323, w: 0.176265, h: 0.108232 },
 };
 
+/** Vertical camera field-of-view (degrees), shared by Three.js camera and playground projection. */
+export const CAMERA_FOV = 26;
+
+/** Shared viewport stage margins (px) matching the inspector sidebar & floor line CSS. */
+export const STAGE_LAYOUT = {
+  PAD_LEFT: 28,
+  PAD_TOP: 76,
+  SIDEBAR_RESERVE: 310,
+  FLOOR_OFFSET: 56,
+  FLOOR_LINE_LEFT: 24,
+  FLOOR_LINE_RIGHT: 306,
+  BOX_MARGIN_BOTTOM: 66,
+};
+
 /** Studio camera framing presets (`playground`, `full`, `close`, `eyes`). */
 export const CAMERA_PRESETS = {
   playground: { x: 0.40, y: 0.22, z: 7.50 },

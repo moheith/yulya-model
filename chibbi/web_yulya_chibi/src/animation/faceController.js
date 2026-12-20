@@ -49,7 +49,7 @@ export function stepFaceAndBones({
   } = shaders;
   const {
     groundPivot, hipsBone, HIPS_BASE_Y, LEG_L_BASE, LEG_R_BASE, ARM_L_BASE, ARM_R_BASE, HEAD_BASE_Y,
-    legLBone, legRBone, meshLegL, meshLegR, matLegL, matLegR, walkLegL, walkLegR,
+    legLBone, legRBone, meshLegL, meshLegR, matLegL, matLegR, legAttachL, legAttachR,
     torsoBone, armLBone, armRBone, meshArmL, meshArmR, matArmL, matArmR,
     cheerArmL, cheerArmR, shyUpperArmL, shyForeArmL, shyUpperArmR, shyForeArmR,
     sitArmL, sitArmR,
@@ -125,18 +125,18 @@ export function stepFaceAndBones({
   meshLegL.visible = pose.legLMode === 'stand';
   meshLegL.renderOrder = pose.legLOrder;
   matLegL.uniforms.uTint.value = pose.legLTint;
-  walkLegL.sitMesh.visible = pose.legLMode === 'sit';
-  walkLegL.danceKickMesh.visible = pose.legLMode === 'dance_kick';
-  walkLegL.setTint(pose.legLTint);
-  walkLegL.matSit.uniforms.uSwing.value += (pose.sitSwingL - walkLegL.matSit.uniforms.uSwing.value) * jLerp;
+  legAttachL.sitMesh.visible = pose.legLMode === 'sit';
+  legAttachL.danceKickMesh.visible = pose.legLMode === 'dance_kick';
+  legAttachL.setTint(pose.legLTint);
+  legAttachL.matSit.uniforms.uSwing.value += (pose.sitSwingL - legAttachL.matSit.uniforms.uSwing.value) * jLerp;
 
   meshLegR.visible = pose.legRMode === 'stand';
   meshLegR.renderOrder = pose.legROrder;
   matLegR.uniforms.uTint.value = pose.legRTint;
-  walkLegR.sitMesh.visible = pose.legRMode === 'sit';
-  walkLegR.danceKickMesh.visible = pose.legRMode === 'dance_kick';
-  walkLegR.setTint(pose.legRTint);
-  walkLegR.matSit.uniforms.uSwing.value += (pose.sitSwingR - walkLegR.matSit.uniforms.uSwing.value) * jLerp;
+  legAttachR.sitMesh.visible = pose.legRMode === 'sit';
+  legAttachR.danceKickMesh.visible = pose.legRMode === 'dance_kick';
+  legAttachR.setTint(pose.legRTint);
+  legAttachR.matSit.uniforms.uSwing.value += (pose.sitSwingR - legAttachR.matSit.uniforms.uSwing.value) * jLerp;
 
   const turnStanceX = state.activeMode === 'walk' ? 0.0 : turnYaw * 0.018;
   legLBone.position.set(LEG_L_BASE.x + poseSmooth.legLStride + turnStanceX * (turnYaw > 0 ? 0.5 : 1.1), LEG_L_BASE.y + poseSmooth.legLLift, 0);
